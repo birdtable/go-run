@@ -31,7 +31,9 @@ func render(value string, how uint8) string {
 // when it is made only of Mark's bytes and text that was never a value's: out is text with parts of it each written
 // as Mark, and it is read against text every way it can be. A byte of text kept in out shows the value when it lies
 // inside a match in text. One reading that keeps such a byte is enough, and out that cannot be read as text with
-// parts marked counts as a leak too.
+// parts marked counts as a leak too. A reading's Mark stands for at least one byte and never ends inside a match,
+// as a Writer's never does: it marks a match whole. So a value byte shown is missed only where the bytes after a
+// Mark equal the text after the match it covers.
 func survives(s *Set, value string, text, out []byte) bool {
 	if len(s.load().spans(out)) == 0 &&
 		!bytes.Contains(out, []byte(value)) &&
@@ -78,7 +80,7 @@ func readsAsMarked(text, out []byte, inside []bool, leak bool) bool {
 				}
 			}
 			for i := 0; i <= n; i++ {
-				if from >= 0 && i >= from {
+				if from >= 0 && i > from && (i == 0 || i == n || !inside[i-1] || !inside[i]) {
 					at[k][j][i] = true
 				}
 				if !at[k][j][i] || i == n || j == m || text[i] != out[j] {
@@ -118,6 +120,10 @@ func FuzzScrub(f *testing.F) {
 	// it against the text could keep a "0" from inside the value. Only a form in the output is checked for a leak.
 	f.Add("00000100", []byte("0"), []byte("000000"), uint8(0), []byte("0"))
 	f.Add("******00", []byte("****"), []byte("00"), uint8('X'), []byte("0"))
+	// "0000000" + "0000000*" + "00000000" through a Writer is "0000000***0***": the "0" is the text after the value,
+	// and Close marks the rest of it, a start of the value. A Mark ending inside the value would read that "0" as
+	// the value's, so no reading's Mark ends inside a match.
+	f.Add("0000000*", []byte("0000000"), []byte("00000000"), uint8('M'), []byte("0"))
 	f.Fuzz(func(t *testing.T, value string, pre, post []byte, how uint8, splits []byte) {
 		// The text around the value holds no byte of Mark, so a "*" in the output is a Mark's or the value's own,
 		// and survives reads the output one way: with "*" around it, "****" + "******00" + "00" scrubs to
