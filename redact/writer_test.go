@@ -253,8 +253,8 @@ func widestValue() string {
 }
 
 // The longest value Add takes, spelled with Kelvin signs for its k, long s for its s, both, and as plain ASCII, is
-// caught across two writes at every boundary near each repeat of it and near the end, where the hold is at its most;
-// a value one byte wider is refused with ErrTooLong.
+// caught across two writes at every boundary near each repeat of it and near the end, where the hold of four
+// overlapping matches is at its most; a value one byte wider is refused with ErrTooLong.
 //
 // What it costs when this fails: a value spelled in wide case copies runs past the hold and shows its tail.
 func TestTheWidestSpellingOfTheLongestValueIsCaughtAcrossWrites(t *testing.T) {
@@ -279,7 +279,8 @@ func TestTheWidestSpellingOfTheLongestValueIsCaughtAcrossWrites(t *testing.T) {
 		"plain ASCII": strings.NewReplacer(),
 	} {
 		spelled := "x " + r.Replace(text) + " y"
-		// the text's start, the first match's end, and the text's end, where the hold is at its most
+		// the text's start, the first match's end, and the text's end, where the hold is at its most for four
+		// overlapping matches
 		edges := []int{2, 2 + len(r.Replace(v)), len(spelled) - 2}
 		var cuts []int
 		for i := 0; i <= len(spelled); i++ {

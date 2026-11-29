@@ -14,9 +14,10 @@ import (
 var ErrClosed = errors.New("redact: the writer is closed")
 
 // HoldCap is the most raw stream bytes a Writer holds back: a value's own, as wide as it is spelled, and the runes
-// that split it. A value spelled at its widest is at most MaxLen bytes, so a held value and a held start of the next
-// fit it, however their letters are spelled. Past it, the held text is written as Mark, and a value whose text runs
-// past it may show its later characters: one split by whitespace or invisible runes.
+// that split it. A value spelled at its widest is at most MaxLen bytes, so one held match and a held start of the
+// next fit it, however their letters are spelled. Past it, the held text is written as Mark, and a value whose text
+// runs past it may show its later characters: one split by whitespace or invisible runes, or the last of a chain of
+// overlapping copies of a value, which the hold keeps as one span.
 const HoldCap = 64 << 10
 
 // closeMin is the fewest view bytes of a value's start that Close marks: a 1 to 3 byte prefix of a value of at
