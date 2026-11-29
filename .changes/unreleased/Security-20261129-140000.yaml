@@ -1,3 +1,0 @@
-kind: Security
-body: redact's Writer writes a match as the mark as soon as it is whole, and holds only an end that could start another copy, so copies of a value that is a repeat of a shorter string, written over and over past HoldCap, no longer show the end of the last copy. Copies of a value side by side come out as one mark, as a scrub of the whole text does.
-time: 2026-11-29T14:00:00.000000+00:00
