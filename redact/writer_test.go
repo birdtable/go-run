@@ -235,6 +235,11 @@ func TestTheWidestFoldIsTheOneMaxLenNames(t *testing.T) {
 	if got := widestCopy('k'); got != 3 {
 		t.Errorf("widestCopy('k') is %d, want 3", got)
 	}
+	for _, r := range []rune{'i', 'I', 'İ', 'ı'} {
+		if got := widestCopy(r); got != 2 || fold(r) != 'I' {
+			t.Errorf("%U: widestCopy is %d and fold %U, want 2 and I: U+0130 and U+0131 are in the orbit of i", r, got, fold(r))
+		}
+	}
 }
 
 // widestValue is a value of runs of k and s, the letters with the widest case copies, repeated four times, so its

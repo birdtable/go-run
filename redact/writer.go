@@ -3,6 +3,7 @@ package redact
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"runtime"
 	"sync"
@@ -261,4 +262,9 @@ func partialRune(b []byte) int {
 		}
 	}
 	return 0
+}
+
+// Format prints the type alone, for every verb: the text a Writer holds, which can be a whole value, is never printed.
+func (w *Writer) Format(f fmt.State, _ rune) {
+	_, _ = io.WriteString(f, "redact.Writer") //nolint:errcheck // Format returns nothing; fmt keeps a write's failure itself
 }

@@ -19,6 +19,8 @@ What redact does not do yet:
 
 ### Added
 * redact, which takes registered secret values out of text and streams: as written, in any letter case, as base64 at any offset, through invisible runes, and split by whitespace, line breaks and controls. runlog.Log.Redact scrubs every line with it. A Writer holds a value whole across writes however its letters are spelled, since Add refuses a value whose widest case spelling is longer than MaxLen, and it writes a match as the mark as soon as it is whole, so copies of a value that overlap or sit side by side, however many, come out as one mark.
+* redact.Writer prints as `redact.Writer` with every fmt verb, as a Set prints as `redact.Set`, so a debug print of a Writer never writes the text it holds.
+* redact folds U+0130 (dotted capital I) and U+0131 (dotless i) as i, though simple case folding leaves each alone, so a value holding one is still taken out once a program lower- or upper-cases it.
 ### Changed
 * tools/hatch.mod requires hatch v0.7.0, with go-proc v0.16.0.
 * tools/hatch.mod requires hatch v0.8.0, which reads a decimal wall row in budgets.yaml; no row changes.
