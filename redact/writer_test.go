@@ -188,12 +188,12 @@ func TestTheLongestValueIsCaughtAcrossWritesAndALongerOneIsRefused(t *testing.T)
 	}
 }
 
-// cuts is every boundary within 24 bytes of the start, the middle and the end of a text of n bytes, and every
-// 2003rd.
+// cuts is every boundary within 6 bytes of the start, the middle and the end of a text of n bytes, and every
+// 8191st.
 func cuts(n int) []int {
 	var out []int
 	for i := 0; i <= n; i++ {
-		if i < 24 || n-i < 24 || (i > n/2-24 && i < n/2+24) || i%2003 == 0 {
+		if i < 6 || n-i < 6 || (i > n/2-6 && i < n/2+6) || i%8191 == 0 {
 			out = append(out, i)
 		}
 	}

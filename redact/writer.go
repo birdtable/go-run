@@ -178,7 +178,16 @@ func (m *matcher) holdFrom(text []byte) (at, n int) {
 
 // startAtEnd is the length of the longest end of v that is a start of f, and not the whole of it.
 func startAtEnd(v, f []byte) int {
+	if len(v) == 0 {
+		return 0
+	}
+	last := v[len(v)-1]
 	for l := min(len(f)-1, len(v)); l > 0; l-- {
+		i := bytes.LastIndexByte(f[:l], last) // only a start of f that ends in the last byte of v can end v
+		if i < 0 {
+			return 0
+		}
+		l = i + 1
 		if bytes.HasSuffix(v, f[:l]) {
 			return l
 		}
