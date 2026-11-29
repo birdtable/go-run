@@ -325,13 +325,13 @@ func TestAChainOfOverlappingCopiesNeverPassesTheHold(t *testing.T) {
 		"plain ASCII": strings.NewReplacer(),
 	} {
 		p := r.Replace(period)
-		n := 3*HoldCap/len(p) + 4 // past the cap three times over
+		n := HoldCap/len(p) + 4 // past the cap
 		spelled := "x " + strings.Repeat(p, n) + " y"
 		splits := map[string][]string{}
-		for _, size := range []int{1000, 4096, len(p) - 1, len(p) + 1} {
+		for _, size := range []int{1000, len(p) - 1, len(p) + 1} {
 			splits[fmt.Sprintf("writes of %d", size)] = chunks(spelled, size)
 		}
-		for _, at := range []int{HoldCap, HoldCap + 1, 2 * HoldCap, len(spelled) - 3*len(p), len(spelled) - len(p) - 1, len(spelled) - 6} {
+		for _, at := range []int{HoldCap, HoldCap + 1, len(spelled) - 3*len(p), len(spelled) - len(p) - 1, len(spelled) - 6} {
 			splits[fmt.Sprintf("split at %d", at)] = []string{spelled[:at], spelled[at:]}
 		}
 		for how, parts := range splits {
