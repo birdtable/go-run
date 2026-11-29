@@ -183,10 +183,13 @@ func TestAFullSetRefusesAndARefusedAddNeverGrowsIt(t *testing.T) {
 		t.Errorf("the Set holds %d values", n)
 	}
 	var zero Set
-	for i := range DefaultMax {
-		if err := zero.Add(fmt.Sprintf("value-number-%04d", i)); err != nil {
-			t.Fatal(err)
-		}
+	held := make([]*entry, DefaultMax-1) // one matcher for all but the last, not one per Add
+	for i := range held {
+		held[i] = newEntry(fmt.Appendf(nil, "value-number-%04d", i))
+	}
+	zero.m.Store(newMatcher(held))
+	if err := zero.Add("the-last-value"); err != nil {
+		t.Fatalf("the zero Set's last value: %v", err)
 	}
 	if err := zero.Add("one-more-value"); !errors.Is(err, ErrFull) {
 		t.Errorf("the zero Set past DefaultMax: %v", err)
