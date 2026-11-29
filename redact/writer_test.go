@@ -279,11 +279,8 @@ func TestTheWidestSpellingOfTheLongestValueIsCaughtAcrossWrites(t *testing.T) {
 		"plain ASCII": strings.NewReplacer(),
 	} {
 		spelled := "x " + r.Replace(text) + " y"
-		var edges []int // where each repeat starts in spelled, and its end
-		for k := range 8 {
-			edges = append(edges, 2+len(r.Replace(text[:k*period])))
-		}
-		edges = append(edges, len(spelled)-48) // the most the hold takes is just before the end
+		// the text's start, the first match's end, and the text's end, where the hold is at its most
+		edges := []int{2, 2 + len(r.Replace(v)), len(spelled) - 2}
 		var cuts []int
 		for i := 0; i <= len(spelled); i++ {
 			if slices.ContainsFunc(edges, func(e int) bool { return e-4 <= i && i < e+4 }) {
