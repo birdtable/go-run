@@ -367,7 +367,7 @@ func TestCopiesOfAValueThatDoesNotRepeatComeOutAsAScrub(t *testing.T) {
 	for _, text := range []string{
 		"a " + strings.Repeat(planted+" ", 50) + "b",
 		"a " + strings.Repeat(planted, 50) + " b",
-		"a " + strings.Repeat(planted+"​", 50) + " b",
+		"a " + strings.Repeat(planted+"\u200b", 50) + " b",
 	} {
 		for _, size := range []int{1, 3, 7, len(planted), 100} {
 			if got, want := stream(t, s, chunks(text, size)...), s.String(text); got != want {

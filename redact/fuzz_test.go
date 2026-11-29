@@ -213,7 +213,7 @@ func TestSurvivesCountsOnlyAValueByteKept(t *testing.T) {
 		}
 	}
 	star := set(t, "*0000000")
-	in := "0*​‮0​‮0​‮0​‮0​‮0​‮0​‮00000000"
+	in := "0*\u200b\u202e0\u200b\u202e0\u200b\u202e0\u200b\u202e0\u200b\u202e0\u200b\u202e0\u200b\u202e00000000"
 	if survives(star, "*0000000", []byte(in), []byte("0***0000000")) {
 		t.Error("Mark's last byte and the text after the value are counted as a leak")
 	}
