@@ -61,10 +61,12 @@ the value goes through.
 - **Other encodings:** hex, percent-encoding (`%41`), and JSON `A` escapes outside `runlog`. `runlog` scrubs each string after decoding it, so escapes in its own lines are caught.
 - **A terminal escape sequence inside a value,** such as `\x1b[1m`: the ESC is a control and goes, but `[1m`, which a terminal does not show, stays and breaks the match.
 - **A combining mark between a value's characters,** such as U+0336: combining marks are not invisible runes, so they stay and break the match.
-- **A value over 24,573 bytes,** whose padded base64 is longer than `MaxLen`, half of `HoldCap`: `Add` refuses it with `ErrTooLong`, since a `Writer` could not hold back the whole of its start and pass none of it.
+- **A value over 24,573 bytes,** whose padded base64 is longer than `MaxLen`, half of `HoldCap`: `Add` refuses it with `ErrTooLong`, since its view would not fit inside half of a `Writer`'s hold. Within `MaxLen`, a stream can still widen a value past the hold, as the last item says.
 - **A value under 8 bytes,** once its whitespace, controls and invisible runes are taken out and its letters case-folded: `Add` refuses it with `ErrTooShort`, since a short value would mark ordinary words.
 - **A value spread across two JSON strings of one `runlog` line.** Each string is scrubbed on its own.
-- **A value whose text in a stream runs past 64 KiB,** its own bytes and the whitespace or invisible runes that split it counted together: past `HoldCap` the held part is marked and released, and the value's later characters may show. The value's own bytes count: the longest value `Add` takes, with two spaces after each character, is 73,719 bytes in the stream, though its whitespace is under 48 KiB.
+- **A value whose text in a stream runs past 64 KiB:** past `HoldCap` the held part is marked and released, and the value's later characters may show. The cap counts the stream's raw bytes, not the value's view, so two things widen a value toward it:
+  - whitespace or invisible runes between its characters: the longest value `Add` takes, with two spaces after each character, is 73,719 bytes in a stream, though its whitespace is under 48 KiB;
+  - a wider spelling, with nothing between its characters: case folding can triple a letter's bytes, so the same length of `k`, written as Kelvin signs (U+212A, 3 bytes, folded to `k`), is also 73,719 bytes.
 
 ## How many values a Set holds
 
