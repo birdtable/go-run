@@ -5,9 +5,12 @@ import (
 	"encoding/base64"
 	"errors"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 )
 
 // stream writes each part through a new Writer on s, closes it, and is what came out.
@@ -211,4 +214,86 @@ func noise(n int) string {
 		b[i] = alphabet[x%uint64(len(alphabet))]
 	}
 	return string(b)
+}
+
+// The widest a fold can make a rune, taken from the same case orbits widestCopy reads, is 3 bytes for 1 of view,
+// U+212A KELVIN SIGN folding as k, as MaxLen's doc says. A table that adds a wider copy fails here.
+//
+// What it costs when this fails: MaxLen's words, and the room it keeps in the hold, are wrong for some letter.
+func TestTheWidestFoldIsTheOneMaxLenNames(t *testing.T) {
+	t.Parallel()
+	num, den, at := 1, 1, rune(0)
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if f := fold(r); f != r && num*utf8.RuneLen(f) < utf8.RuneLen(r)*den {
+			num, den, at = utf8.RuneLen(r), utf8.RuneLen(f), r
+		}
+	}
+	if num != 3 || den != 1 || at != 'K' {
+		t.Errorf("the widest fold is %U, %d bytes to %d; MaxLen's doc names U+212A, 3 bytes to 1", at, num, den)
+	}
+	if got := widestCopy('k'); got != 3 {
+		t.Errorf("widestCopy('k') is %d, want 3", got)
+	}
+}
+
+// widestValue is a value of runs of k and s, the letters with the widest case copies, repeated four times, so its
+// form overlaps itself in a stream; padded with a, so its widest spelling is exactly MaxLen.
+func widestValue() string {
+	var period []byte
+	w := 0
+	for _, b := range []byte(noise(MaxLen)) {
+		c := "ks"[b%2]
+		if w+widestCopy(rune(c)) > MaxLen/4 {
+			break
+		}
+		period = append(period, c)
+		w += widestCopy(rune(c))
+	}
+	return strings.Repeat(string(period)+strings.Repeat("a", MaxLen/4-w), 4)
+}
+
+// The longest value Add takes, spelled with Kelvin signs for its k, long s for its s, both, and as plain ASCII, is
+// caught across two writes at every boundary near each repeat of it and near the end, where the hold is at its most;
+// a value one byte wider is refused with ErrTooLong.
+//
+// What it costs when this fails: a value spelled in wide case copies runs past the hold and shows its tail.
+func TestTheWidestSpellingOfTheLongestValueIsCaughtAcrossWrites(t *testing.T) {
+	t.Parallel()
+	v := widestValue()
+	if widest(v) != MaxLen {
+		t.Fatalf("the value's widest spelling is %d bytes, want %d", widest(v), MaxLen)
+	}
+	s := NewSet(1)
+	if err := s.Add(v + "a"); !errors.Is(err, ErrTooLong) || strings.Contains(err.Error(), v[:8]) {
+		t.Fatalf("Add of a value %d bytes wide is %v, want ErrTooLong", widest(v+"a"), err)
+	}
+	if err := s.Add(v); err != nil {
+		t.Fatalf("Add of a value %d bytes wide: %v", widest(v), err)
+	}
+	period := len(v) / 4
+	text := v + v[:3*period] // the value seven times over: four overlapping matches, one mark
+	for name, r := range map[string]*strings.Replacer{
+		"Kelvin":      strings.NewReplacer("k", "K"),
+		"long s":      strings.NewReplacer("s", "ſ"),
+		"both":        strings.NewReplacer("k", "K", "s", "ſ"),
+		"plain ASCII": strings.NewReplacer(),
+	} {
+		spelled := "x " + r.Replace(text) + " y"
+		var edges []int // where each repeat starts in spelled, and its end
+		for k := range 8 {
+			edges = append(edges, 2+len(r.Replace(text[:k*period])))
+		}
+		edges = append(edges, len(spelled)-48) // the most the hold takes is just before the end
+		var cuts []int
+		for i := 0; i <= len(spelled); i++ {
+			if slices.ContainsFunc(edges, func(e int) bool { return e-4 <= i && i < e+4 }) {
+				cuts = append(cuts, i)
+			}
+		}
+		for _, cut := range cuts {
+			if got := stream(t, s, spelled[:cut], spelled[cut:]); got != "x "+Mark+" y" {
+				t.Errorf("%s split at %d of %d: %d bytes out, starting %.40q", name, cut, len(spelled), len(got), got)
+			}
+		}
+	}
 }

@@ -1,0 +1,3 @@
+kind: Security
+body: redact's Add refuses a value whose letters, each written as its widest case copy, are longer than MaxLen, so a value spelled in wide case copies such as the Kelvin sign is held whole by a Writer and no longer shows its tail past HoldCap.
+time: 2026-11-29T13:00:00.000000+00:00
