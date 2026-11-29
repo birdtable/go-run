@@ -1,0 +1,4 @@
+# Findings that are not secrets, each by its fingerprint: commit, file, rule and line.
+# redact's and runlog's tests scrub a made-up fixture value, held in a constant named secret.
+019ae5cfa8d7adc1e2661d93b5a31cc95ff3799a:runlog/redact_test.go:assigned-secret-value:19
+019ae5cfa8d7adc1e2661d93b5a31cc95ff3799a:redact/redact_test.go:assigned-secret-value:14
