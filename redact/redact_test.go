@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// secret is a value no text of a test holds by chance.
-const secret = "Qv7-tr0ut.k3y"
+// planted is a value no text of a test holds by chance.
+const planted = "Qv7-tr0ut.k3y"
 
 // set is a Set holding values, failing the test on a refusal.
 func set(t *testing.T, values ...string) *Set {
@@ -44,29 +44,29 @@ func interleave(v, sep string) string {
 // What it costs when this fails: a secret a program logs in one of these shapes reaches the log in the clear.
 func TestEachFormOfAValueIsTakenOut(t *testing.T) {
 	t.Parallel()
-	s := set(t, secret)
+	s := set(t, planted)
 	for name, form := range map[string]string{
-		"as written":        secret,
-		"std padded":        base64.StdEncoding.EncodeToString([]byte(secret)),
-		"std raw":           base64.RawStdEncoding.EncodeToString([]byte(secret)),
-		"url padded":        base64.URLEncoding.EncodeToString([]byte(secret)),
-		"url raw":           base64.RawURLEncoding.EncodeToString([]byte(secret)),
-		"zero-width space":  interleave(secret, "\u200b"),
-		"bidi and joiners":  interleave(secret, "\u202e\u200d\u2066"),
-		"soft hyphen":       interleave(secret, "\u00ad"),
-		"variation":         interleave(secret, "\ufe0f\U000e0100"),
-		"hangul filler":     interleave(secret, "\u3164"),
-		"spaces":            interleave(secret, " "),
-		"line breaks":       interleave(secret, "\r\n"),
-		"nbsp and tabs":     interleave(secret, "\u00a0\t"),
-		"both":              interleave(secret, " \u200b\n\u2060"),
-		"base64 wrapped":    interleave(base64.StdEncoding.EncodeToString([]byte(secret)), "\n"),
-		"base64 invisibles": interleave(base64.RawURLEncoding.EncodeToString([]byte(secret)), "\u200c"),
-		"upper case":        strings.ToUpper(secret),
-		"lower case":        strings.ToLower(secret),
+		"as written":        planted,
+		"std padded":        base64.StdEncoding.EncodeToString([]byte(planted)),
+		"std raw":           base64.RawStdEncoding.EncodeToString([]byte(planted)),
+		"url padded":        base64.URLEncoding.EncodeToString([]byte(planted)),
+		"url raw":           base64.RawURLEncoding.EncodeToString([]byte(planted)),
+		"zero-width space":  interleave(planted, "\u200b"),
+		"bidi and joiners":  interleave(planted, "\u202e\u200d\u2066"),
+		"soft hyphen":       interleave(planted, "\u00ad"),
+		"variation":         interleave(planted, "\ufe0f\U000e0100"),
+		"hangul filler":     interleave(planted, "\u3164"),
+		"spaces":            interleave(planted, " "),
+		"line breaks":       interleave(planted, "\r\n"),
+		"nbsp and tabs":     interleave(planted, "\u00a0\t"),
+		"both":              interleave(planted, " \u200b\n\u2060"),
+		"base64 wrapped":    interleave(base64.StdEncoding.EncodeToString([]byte(planted)), "\n"),
+		"base64 invisibles": interleave(base64.RawURLEncoding.EncodeToString([]byte(planted)), "\u200c"),
+		"upper case":        strings.ToUpper(planted),
+		"lower case":        strings.ToLower(planted),
 		"mixed case":        "qV7-TR0UT.K3Y",
-		"case and spaces":   interleave(strings.ToUpper(secret), " "),
-		"controls":          interleave(secret, "\x00\x1b\u0085"),
+		"case and spaces":   interleave(strings.ToUpper(planted), " "),
+		"controls":          interleave(planted, "\x00\x1b\u0085"),
 	} {
 		got := s.String("token=" + form + "; done")
 		if got != "token="+Mark+"; done" {
@@ -81,15 +81,15 @@ func TestEachFormOfAValueIsTakenOut(t *testing.T) {
 // What it costs when this fails: a secret inside an encoded blob, a basic-auth header or a token, is logged readable.
 func TestAValueIsTakenOutOfALongerBase64RunAtEachAlignment(t *testing.T) {
 	t.Parallel()
-	s := set(t, secret)
+	s := set(t, planted)
 	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
 		for k := range 3 {
 			for tail := range 3 {
-				blob := append(append([]byte(strings.Repeat("\xa5", k)), secret...), strings.Repeat("\x5a", tail)...)
+				blob := append(append([]byte(strings.Repeat("\xa5", k)), planted...), strings.Repeat("\x5a", tail)...)
 				run := enc.EncodeToString(blob)
 				got := s.String("auth " + run + " end")
 				pre, post, ok := strings.Cut(strings.TrimSuffix(strings.TrimPrefix(got, "auth "), " end"), Mark)
-				if !ok || len(pre) > (8*k+5)/6 || len(post) > len(run)-8*(k+len(secret))/6 {
+				if !ok || len(pre) > (8*k+5)/6 || len(post) > len(run)-8*(k+len(planted))/6 {
 					t.Errorf("alignment %d, tail %d: %q from %q", k, tail, got, run)
 				}
 			}
@@ -117,7 +117,7 @@ func TestANonASCIIValueIsTakenOutInAnyCase(t *testing.T) {
 // What it costs when this fails: one class of invisible rune, put between a secret's characters, carries it through.
 func TestEachClassOfInvisibleAndControlIsTakenOut(t *testing.T) {
 	t.Parallel()
-	s := set(t, secret)
+	s := set(t, planted)
 	for class, r := range map[string]string{
 		"Cf zero-width space":     "\u200b",
 		"Cf bidi isolate":         "\u2068",
@@ -134,7 +134,7 @@ func TestEachClassOfInvisibleAndControlIsTakenOut(t *testing.T) {
 		"C1 control":              "\u0090",
 		"DEL":                     "\x7f",
 	} {
-		if got := s.String("<" + interleave(secret, r) + ">"); got != "<"+Mark+">" {
+		if got := s.String("<" + interleave(planted, r) + ">"); got != "<"+Mark+">" {
 			t.Errorf("%s: %q", class, got)
 		}
 	}
@@ -145,10 +145,10 @@ func TestEachClassOfInvisibleAndControlIsTakenOut(t *testing.T) {
 // What it costs when this fails: a rotated-out value keeps costing every scrub, or a Remove drops another value.
 func TestRemoveTakesAValueOut(t *testing.T) {
 	t.Parallel()
-	s := set(t, secret, "second-value-77")
+	s := set(t, planted, "second-value-77")
 	s.Remove("not-there-at-all")
-	s.Remove(secret)
-	if got := s.String(secret + " second-value-77"); got != secret+" "+Mark {
+	s.Remove(planted)
+	if got := s.String(planted + " second-value-77"); got != planted+" "+Mark {
 		t.Errorf("%q", got)
 	}
 	s.Remove("second-value-77")
@@ -202,7 +202,7 @@ func TestOrdinaryTextComesBackByteForByte(t *testing.T) {
 	text := "Deploy finished in 4.2 s; 3 files changed.\n" +
 		`{"id":"00ab12cd34ef5678","argv":["deploy","--env","prod"],"code":0,"note":"naïve café \u200b"}` + "\n" +
 		"payload=" + base64.StdEncoding.EncodeToString([]byte("an ordinary blob of bytes, nothing secret\x00\x01")) + "\n"
-	s := set(t, secret, "another-value-9")
+	s := set(t, planted, "another-value-9")
 	if got := s.String(text); got != text {
 		t.Errorf("%q", got)
 	}
@@ -224,7 +224,7 @@ func TestOverlappingAndNestedMatchesAreOneMark(t *testing.T) {
 		"overlapping":  {[]string{"alpha-bravo-1", "bravo-1-charlie"}, "x alpha-bravo-1-charlie y"},
 		"nested":       {[]string{"outer-inner-value", "inner-va"}, "x outer-inner-value y"},
 		"periodic":     {[]string{"abababab"}, "x ababababab y"},
-		"side by side": {[]string{secret}, "x " + secret + base64.StdEncoding.EncodeToString([]byte(secret)) + " y"},
+		"side by side": {[]string{planted}, "x " + planted + base64.StdEncoding.EncodeToString([]byte(planted)) + " y"},
 	} {
 		if got := set(t, c.values...).String(c.text); got != "x "+Mark+" y" {
 			t.Errorf("%s: %q", name, got)
@@ -263,7 +263,7 @@ func TestAddRefusesWhatCannotBeScrubbedSafely(t *testing.T) {
 // What it costs when this fails: a debug print of a struct holding the Set writes every secret it holds.
 func TestASetNeverPrintsOrEncodesItsValues(t *testing.T) {
 	t.Parallel()
-	s := set(t, secret)
+	s := set(t, planted)
 	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x"} {
 		if got := fmt.Sprintf(verb, s); got != "redact.Set" {
 			t.Errorf("%s prints %q", verb, got)
@@ -284,11 +284,11 @@ func TestTextWithNoValueIsUnchangedAndAScrubIsNeverLonger(t *testing.T) {
 	t.Parallel()
 	text := "plain text\u200b with \t spaces and \xff bytes"
 	var none *Set
-	if none.String(text) != text || (&Set{}).String(text) != text || set(t, secret).String(text) != text {
+	if none.String(text) != text || (&Set{}).String(text) != text || set(t, planted).String(text) != text {
 		t.Error("a text with no value changed")
 	}
-	long := strings.Repeat(secret+" ", 50)
-	if got := set(t, secret).String(long); len(got) > len(long) || strings.Contains(got, "trout") {
+	long := strings.Repeat(planted+" ", 50)
+	if got := set(t, planted).String(long); len(got) > len(long) || strings.Contains(got, "trout") {
 		t.Errorf("%d bytes from %d: %q", len(got), len(long), got)
 	}
 }
@@ -302,7 +302,7 @@ func TestAddAndScrubRunTogether(t *testing.T) {
 	var wg sync.WaitGroup
 	for i := range 8 {
 		wg.Go(func() {
-			v := fmt.Sprintf("value-%02d-%s", i, secret)
+			v := fmt.Sprintf("value-%02d-%s", i, planted)
 			if err := s.Add(v); err != nil {
 				t.Error(err)
 				return

@@ -41,11 +41,11 @@ func survives(s *Set, value string, out []byte) bool {
 // What it costs when this fails: some shape of text carries a secret through the scrub, or a scrubbed log line
 // grows past the limit runlog checked before the scrub.
 func FuzzScrub(f *testing.F) {
-	f.Add(secret, []byte("before "), []byte(" after"), uint8(0), []byte{3, 9})
+	f.Add(planted, []byte("before "), []byte(" after"), uint8(0), []byte{3, 9})
 	f.Add("abababab", []byte("ab"), []byte("ab"), uint8(0), []byte{1})
 	f.Add("correct horse battery", []byte("pw="), []byte{}, uint8(5), []byte{4, 4, 4})
-	f.Add(secret, []byte("Authorization: Basic "), []byte("=="), uint8(13), []byte{2, 7})
-	f.Add(secret, []byte{0xe2, 0x80}, []byte{0x8b}, uint8(4), []byte{1, 1})
+	f.Add(planted, []byte("Authorization: Basic "), []byte("=="), uint8(13), []byte{2, 7})
+	f.Add(planted, []byte{0xe2, 0x80}, []byte{0x8b}, uint8(4), []byte{1, 1})
 	f.Fuzz(func(t *testing.T, value string, pre, post []byte, how uint8, splits []byte) {
 		text := append(append(append([]byte{}, pre...), render(value, how)...), post...)
 		if got := (&Set{}).Bytes(text); !bytes.Equal(got, text) {

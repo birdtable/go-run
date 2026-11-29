@@ -59,6 +59,8 @@ the value goes through.
 ## What it does not take out
 
 - **Other encodings:** hex, percent-encoding (`%41`), and JSON `A` escapes outside `runlog`. `runlog` scrubs each string after decoding it, so escapes in its own lines are caught.
+- **A terminal escape sequence inside a value,** such as `\x1b[1m`: the ESC is a control and goes, but `[1m`, which a terminal does not show, stays and breaks the match.
+- **A combining mark between a value's characters,** such as U+0336: combining marks are not invisible runes, so they stay and break the match.
 - **A value under 8 bytes,** once its whitespace, controls and invisible runes are taken out and its letters case-folded: `Add` refuses it with `ErrTooShort`, since a short value would mark ordinary words.
 - **A value spread across two JSON strings of one `runlog` line.** Each string is scrubbed on its own.
 - **A value broken by more than 64 KiB** of whitespace or invisible runes in a stream: past `HoldCap` the held part is marked and released, and the value's later characters may show.

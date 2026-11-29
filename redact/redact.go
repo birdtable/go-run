@@ -1,6 +1,9 @@
 // Package redact takes registered secret values out of text: as written and in any letter case, as base64 at any
 // offset in a longer run, with invisible runes put between their characters, and split by spaces, line breaks or
 // control characters. Each match becomes Mark. A Set never logs or returns a value it holds.
+//
+// Two splits are not caught: a terminal escape sequence inside a value (the ESC goes from the squashed view, but
+// the rest of the sequence, such as "[1m", stays), and a combining mark put between its characters (U+0336).
 package redact
 
 import (

@@ -11,7 +11,7 @@ import (
 func BenchmarkScrub64KiB100Values(b *testing.B) {
 	s := &Set{}
 	for i := range 100 {
-		if err := s.Add(fmt.Sprintf("tok_%02d_%s", i, secret)); err != nil {
+		if err := s.Add(fmt.Sprintf("tok_%02d_%s", i, planted)); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -20,7 +20,7 @@ func BenchmarkScrub64KiB100Values(b *testing.B) {
 		fmt.Fprintf(&sb, `{"id":"%016x","argv":["deploy","--env","prod"],"note":"Ünïcode café step %d","bytes":%d} `, i, i, i*7)
 	}
 	clean := []byte(sb.String()[:64<<10])
-	dirty := []byte(string(clean[:32<<10]) + "tok_42_" + secret + string(clean[32<<10+len("tok_42_"+secret):]))
+	dirty := []byte(string(clean[:32<<10]) + "tok_42_" + planted + string(clean[32<<10+len("tok_42_"+planted):]))
 	for name, text := range map[string][]byte{"NoValue": clean, "OneValue": dirty} {
 		b.Run(name, func(b *testing.B) {
 			b.SetBytes(int64(len(text)))

@@ -16,12 +16,12 @@ import (
 func TestALogWithRedactWritesNoRegisteredValue(t *testing.T) {
 	t.Parallel()
 	const (
-		secret  = "Qv7-tr0ut.k3y"
+		planted = "Qv7-tr0ut.k3y"
 		escaped = "<tr0ut&k3y>\"x"
 		number  = "8675309123"
 	)
 	s := redact.NewSet(0)
-	for _, v := range []string{secret, escaped, number} {
+	for _, v := range []string{planted, escaped, number} {
 		if err := s.Add(v); err != nil {
 			t.Fatal(err)
 		}
@@ -29,17 +29,17 @@ func TestALogWithRedactWritesNoRegisteredValue(t *testing.T) {
 	plain := fixedLog(t)
 	l := plain
 	l.Redact = s
-	h := begin(t, l, []string{"deploy", "--token=" + secret}, map[string]any{
-		"key " + secret: "v",
-		"note":          "with " + escaped + " in it",
-		"pin":           8675309123,
+	h := begin(t, l, []string{"deploy", "--token=" + planted}, map[string]any{
+		"key " + planted: "v",
+		"note":           "with " + escaped + " in it",
+		"pin":            8675309123,
 	})
-	h.Entry(map[string]string{"auth": "Bearer " + strings.ToUpper(secret)})
+	h.Entry(map[string]string{"auth": "Bearer " + strings.ToUpper(planted)})
 	if err := h.Finish(0, "done", ""); err != nil {
 		t.Fatal(err)
 	}
 	file := fileOf(t, l)
-	for _, v := range []string{secret, "tr0ut", "k3y", number, strings.ToUpper(secret)} {
+	for _, v := range []string{planted, "tr0ut", "k3y", number, strings.ToUpper(planted)} {
 		if strings.Contains(file, v) {
 			t.Errorf("the log holds %q:\n%s", v, file)
 		}

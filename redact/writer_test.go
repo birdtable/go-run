@@ -31,8 +31,8 @@ func stream(t *testing.T, s *Set, parts ...string) string {
 // What it costs when this fails: a secret a program writes in two pieces reaches the log in the clear.
 func TestAValueSplitAcrossWritesAtEveryBoundaryIsCaught(t *testing.T) {
 	t.Parallel()
-	s := set(t, secret)
-	for _, form := range []string{secret, interleave(secret, " "), interleave(secret, "\u200b"), interleave(secret, "\n\u2060")} {
+	s := set(t, planted)
+	for _, form := range []string{planted, interleave(planted, " "), interleave(planted, "\u200b"), interleave(planted, "\n\u2060")} {
 		text := "before " + form + " after"
 		for i := 1; i < len(text); i++ {
 			if got := stream(t, s, text[:i], text[i:]); got != "before "+Mark+" after" {
@@ -48,7 +48,7 @@ func TestAValueSplitAcrossWritesAtEveryBoundaryIsCaught(t *testing.T) {
 func TestWriteHoldsOnlyWhatCouldStartAValue(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
-	w := NewWriter(&out, set(t, secret))
+	w := NewWriter(&out, set(t, planted))
 	if _, err := w.Write([]byte("line one\nnext Qv7-tr")); err != nil {
 		t.Fatal(err)
 	}
@@ -81,9 +81,9 @@ func TestWriteHoldsOnlyWhatCouldStartAValue(t *testing.T) {
 // What it costs when this fails: a stream cut off mid-secret ends the log with most of the secret.
 func TestCloseMarksAHeldStartOfFourBytesOrMore(t *testing.T) {
 	t.Parallel()
-	s := set(t, secret)
+	s := set(t, planted)
 	for in, want := range map[string]string{
-		"end " + secret:       "end " + Mark,
+		"end " + planted:      "end " + Mark,
 		"end Qv7-tr0ut.k3":    "end " + Mark,
 		"end Qv7-":            "end " + Mark,
 		"end Q v\u200b7 -":    "end " + Mark,
@@ -103,7 +103,7 @@ func TestCloseMarksAHeldStartOfFourBytesOrMore(t *testing.T) {
 func TestTheHoldIsCapped(t *testing.T) {
 	t.Parallel()
 	var out bytes.Buffer
-	w := NewWriter(&out, set(t, secret))
+	w := NewWriter(&out, set(t, planted))
 	if _, err := w.Write([]byte("go Qv7")); err != nil {
 		t.Fatal(err)
 	}
@@ -125,9 +125,9 @@ func TestTheHoldIsCapped(t *testing.T) {
 // What it costs when this fails: a zero-width space split by a write boundary hides the secret around it.
 func TestARuneSplitAcrossWritesIsHeldWhole(t *testing.T) {
 	t.Parallel()
-	text := "a " + interleave(secret, "\u200b") + " b"
+	text := "a " + interleave(planted, "\u200b") + " b"
 	cut := strings.Index(text, "\u200b") + 1
-	if got := stream(t, set(t, secret), text[:cut], text[cut:]); got != "a "+Mark+" b" {
+	if got := stream(t, set(t, planted), text[:cut], text[cut:]); got != "a "+Mark+" b" {
 		t.Errorf("%q", got)
 	}
 }
@@ -144,7 +144,7 @@ func TestAWriterNeverClosedIsCounted(t *testing.T) {
 	var out bytes.Buffer
 	before := Unclosed()
 	func() {
-		w := NewWriter(&out, set(t, secret))
+		w := NewWriter(&out, set(t, planted))
 		_, _ = w.Write([]byte("x Qv7-tr"))
 	}()
 	leakedOnPurpose.Add(1)
