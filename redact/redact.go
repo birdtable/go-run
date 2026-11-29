@@ -28,9 +28,9 @@ const Mark = "***"
 // its letters case-folded.
 const MinLen = 8
 
-// MaxLen is the most bytes a value's longest form may have: its padded base64, about 4/3 of the value, so a value of
-// at most 24,573 bytes. A Writer holds back the start of a form, and a whole match that runs into it, within
-// HoldCap; a form of at most half of it, less a split rune, keeps both inside the hold, so no part of it passes.
+// MaxLen is the most view bytes a value's longest form may have: its padded base64, about 4/3 of the value, so a
+// value of at most 24,573 bytes. It keeps a form's view inside half of HoldCap, but HoldCap counts stream bytes: a
+// value split by whitespace, or spelled wider than its view (a fold can triple a letter's bytes), may pass in part.
 const MaxLen = HoldCap/2 - utf8.UTFMax
 
 // DefaultMax is the most values a Set holds when it was not made by NewSet with a cap of its own. Each value costs
