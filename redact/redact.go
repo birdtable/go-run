@@ -28,6 +28,11 @@ const Mark = "***"
 // its letters case-folded.
 const MinLen = 8
 
+// MaxLen is the most bytes a value's longest form may have: its padded base64, about 4/3 of the value, so a value of
+// at most 24,573 bytes. A Writer holds back the start of a form, and a whole match that runs into it, within
+// HoldCap; a form of at most half of it, less a split rune, keeps both inside the hold, so no part of it passes.
+const MaxLen = HoldCap/2 - utf8.UTFMax
+
 // DefaultMax is the most values a Set holds when it was not made by NewSet with a cap of its own. Each value costs
 // every scrub a pass for each of its forms, so a program that adds a value per request and never removes one would
 // slow every log line without end; 256 is far more than a program's own credentials, and ErrFull says so at once.
@@ -36,6 +41,8 @@ const DefaultMax = 256
 var (
 	// ErrTooShort is a value with fewer than MinLen bytes once squashed and case-folded.
 	ErrTooShort = errors.New("redact: the value is too short to scrub")
+	// ErrTooLong is a value whose padded base64 has more than MaxLen bytes.
+	ErrTooLong = errors.New("redact: the value is too long to scrub in a stream")
 	// ErrInvalid is an empty value, or one that is not UTF-8.
 	ErrInvalid = errors.New("redact: the value is empty or not UTF-8")
 	// ErrFull is an Add to a Set that already holds its cap of values.
@@ -160,11 +167,14 @@ const (
 )
 
 // Add registers value, and every form of it, for each scrub from the next call on. A value already registered
-// changes nothing. A refusal is ErrInvalid, ErrTooShort or ErrFull, carries nothing of the value, and leaves the Set
-// as it was.
+// changes nothing. A refusal is ErrInvalid, ErrTooShort, ErrTooLong or ErrFull, carries nothing of the value, and
+// leaves the Set as it was.
 func (s *Set) Add(value string) error {
 	if value == "" || !utf8.ValidString(value) {
 		return ErrInvalid
+	}
+	if base64.StdEncoding.EncodedLen(len(value)) > MaxLen { // the longest form: no other is longer than it
+		return ErrTooLong
 	}
 	e := newEntry([]byte(value))
 	if len(e.folded[squashedView]) < MinLen {

@@ -17,6 +17,7 @@ redact	TestOverlappingAndNestedMatchesAreOneMark	all	Overlapping, nested and adj
 redact	TestRemoveTakesAValueOut	all	Remove takes a value out from the next scrub, and a Remove of a value not held changes nothing
 redact	TestTextWithNoValueIsUnchangedAndAScrubIsNeverLonger	all	A nil or empty Set changes nothing, and a scrub is never longer than its input
 redact	TestTheHoldIsCapped	all	A Writer never holds more than HoldCap bytes: past it the held text is written as Mark
+redact	TestTheLongestValueIsCaughtAcrossWritesAndALongerOneIsRefused	all	The longest value Add takes is caught across two writes at any boundary, and a longer one is ErrTooLong and takes no room
 redact	TestWriteHoldsOnlyWhatCouldStartAValue	all	A Writer writes at once all text that cannot start a value, holds the rest across Flush, and a Write or Close after Close is ErrClosed
 runlog	Test602EntriesCostTheirOwnBytesAndNoEntryReadsTheLog	all	An entry costs its own line: 602 entries of 415 bytes on one run are under twice their bytes in the file, and no entry reads the log
 runlog	TestABeginRefusedForLengthMakesNoFolder	all	A Begin refused with ErrLineTooLong on a Log with no Root makes no folder and no file

@@ -14,7 +14,8 @@ import (
 var ErrClosed = errors.New("redact: the writer is closed")
 
 // HoldCap is the most text a Writer holds back. Past it, the held text is written as Mark: a value a stream breaks
-// with more whitespace or invisible runes than this, across writes, may show its later characters.
+// with more whitespace or invisible runes than this, across writes, may show its later characters. Add refuses a
+// value with a form longer than MaxLen, half of HoldCap, so a value alone in a stream never reaches it.
 const HoldCap = 64 << 10
 
 // closeMin is the fewest view bytes of a value's start that Close marks: a 1 to 3 byte prefix of a value of at
