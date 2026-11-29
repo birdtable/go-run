@@ -74,13 +74,15 @@ func main() {
 ## What's inside
 
 - [`exit`](exit/README.md): gives a command a checked table of the ways it can end: a closing word, a sentence, the line to type next and an exit code.
+- [`redact`](redact/README.md): takes registered secret values out of text and streams, as written, in any case, as base64 and hidden by invisible runes or whitespace.
 - [`runlog`](runlog/README.md): an append-only journal of the runs of a program that change something: one JSON line per update, in a file a person can read.
 - [`version`](version/README.md): says which build a program is, as `v0.1.0 (712a01e) go1.27.3`, from what Go records in the binary and what your build stamped over it.
 
 What each package is built on, what it adds and what your program configures is in its README and its package doc.
 
-Each package is a leaf: `exit` imports the standard library alone, and none imports another. A program
-that only records runs or ends them takes `exit` and `runlog` and never links `version`. Full reference
+Each package is a leaf but `runlog`, which imports `redact`: `exit` and `redact` import the standard library
+alone, and no other package imports another. A program that only records runs or ends them takes `exit` and
+`runlog` and never links `version`. Full reference
 is on [pkg.go.dev](https://pkg.go.dev/github.com/birdtable/go-run).
 
 ## Dependencies
@@ -92,7 +94,7 @@ The module requires four modules, each named here with what it is for:
 - [`golang.org/x/sys`](https://pkg.go.dev/golang.org/x/sys): only `runlog`'s Windows tests and the repository's own tools use it. A program that imports go-run does not link it.
 - [`go-testkit`](https://pkg.go.dev/github.com/birdtable/go-testkit): only the tests and the repository's tools use it. A program that imports go-run does not link it.
 
-`exit` imports the standard library alone.
+`exit` and `redact` import the standard library alone.
 
 ## Systems
 
