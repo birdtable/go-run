@@ -53,6 +53,11 @@ jobs:
         run: |
           go vet ./...
           (cd tools/gate && go vet ./...)
+      # govulncheck over the module on Windows, with the pinned tools/govulncheck.mod, as the vuln task
+      # runs it. It reads the vulnerability database over the network and is red on any finding.
+      - name: govulncheck
+        if: runner.os == 'Windows'
+        run: go tool -modfile=tools/govulncheck.mod govulncheck ./...
       # go test runs as the release tier runs it, with the race detector, in shuffled order and never
       # from the test cache, and writes its events as JSON for the step after it to count. No test here
       # runs the repository's task tooling, so nothing is left out with -skip.
