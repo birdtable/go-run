@@ -1,5 +1,23 @@
 exit	TestEndBuildsTheKindsWordAndCodeFromTheTable	all	End builds the kind's word and code from the caller's table, and the zero Ending is code 1
 exit	TestNewRefusesATableThatCannotBeRead	all	New refuses a table that cannot be read
+redact	TestAFullSetRefusesAndARefusedAddNeverGrowsIt	all	Add past a Set's cap is ErrFull, the zero Set's cap is DefaultMax, and a refused Add never grows the Set
+redact	TestANonASCIIValueIsTakenOutInAnyCase	all	A value of non-ASCII letters is taken out in upper, lower and mixed case, by simple Unicode case folding
+redact	TestARuneSplitAcrossWritesIsHeldWhole	all	A rune split across Writes is held whole, so a split invisible rune still comes out of the view
+redact	TestASetNeverPrintsOrEncodesItsValues	all	A Set prints as its type alone with every fmt verb, and encoding it as JSON or text is an error
+redact	TestAValueIsTakenOutOfALongerBase64RunAtEachAlignment	all	A value is taken out of a longer base64 run at each alignment in both alphabets, leaving at most one partial character at each edge
+redact	TestAValueSplitAcrossWritesAtEveryBoundaryIsCaught	all	A value split across two Writes at any byte is caught, and the text around it comes out whole
+redact	TestAWriterNeverClosedIsCounted	all	A Writer collected without Close is counted by Unclosed, and its held end is never written
+redact	TestAddAndScrubRunTogether	all	A value added while other goroutines scrub is caught from the call after its Add returns
+redact	TestAddRefusesWhatCannotBeScrubbedSafely	all	Add refuses an empty value, one not UTF-8 and one under MinLen bytes once squashed, with an error that holds nothing of it
+redact	TestCloseMarksAHeldStartOfFourBytesOrMore	all	Close writes a held start of a value of 4 or more bytes as Mark, and one of 1 to 3 bytes as it is
+redact	TestEachClassOfInvisibleAndControlIsTakenOut	all	Each class of invisible rune (Cf, variation selectors, other default-ignorables, U+2800, U+3164) and each control is taken out from between a value's characters
+redact	TestEachFormOfAValueIsTakenOut	all	A registered value is taken out as written, in any letter case, as each whole base64 encoding, with invisible runes, whitespace or controls between its characters, and the text around it is kept
+redact	TestOrdinaryTextComesBackByteForByte	all	Text holding no registered value comes back byte for byte, from Bytes and through a Writer
+redact	TestOverlappingAndNestedMatchesAreOneMark	all	Overlapping, nested and adjacent matches come out as one Mark
+redact	TestRemoveTakesAValueOut	all	Remove takes a value out from the next scrub, and a Remove of a value not held changes nothing
+redact	TestTextWithNoValueIsUnchangedAndAScrubIsNeverLonger	all	A nil or empty Set changes nothing, and a scrub is never longer than its input
+redact	TestTheHoldIsCapped	all	A Writer never holds more than HoldCap bytes: past it the held text is written as Mark
+redact	TestWriteHoldsOnlyWhatCouldStartAValue	all	A Writer writes at once all text that cannot start a value, holds the rest across Flush, and a Write or Close after Close is ErrClosed
 runlog	Test602EntriesCostTheirOwnBytesAndNoEntryReadsTheLog	all	An entry costs its own line: 602 entries of 415 bytes on one run are under twice their bytes in the file, and no entry reads the log
 runlog	TestABeginRefusedForLengthMakesNoFolder	all	A Begin refused with ErrLineTooLong on a Log with no Root makes no folder and no file
 runlog	TestAFinishedRunResumedAndFinishedAgainReadsAsTheLastClose	all	A run resumed after its close keeps that close until Finish is called again, and the last close is the run's
@@ -9,6 +27,7 @@ runlog	TestAHeldLogFailsAnEntryAfterTheBound	all	An entry waits for another proc
 runlog	TestALineIsWrittenAgainByteForByte	all	A record read and written again is the same line, byte for byte
 runlog	TestALineLongerThanMaxLineIsRefusedAtTheWriteAndTheFileIsAsItWas	all	A write whose line is longer than MaxLine writes nothing and is ErrLineTooLong, from Begin, Set, Change, Handle.Entry and Log.Entry, and the run's later lines are still written
 runlog	TestALogWithNoEntryLinesReadsAsItDidBefore	all	A log with no entry lines reads as it did before entry lines, and a record that holds entry, time and value beside its id is still a record
+runlog	TestALogWithRedactWritesNoRegisteredValue	all	A Log with Redact writes no registered value in argv, keys, values, entries, escaped strings or numbers, every line stays JSON, and a line with no value is as before
 runlog	TestALongLineAndALineBeyondMaxLineAreReadAsBefore	all	A line longer than the reader's buffer is read whole, and a line beyond MaxLine is skipped and counted, with CRLF endings
 runlog	TestAReadOfAFolderAtTheLogsNameIsErrNotPlain	all	A read of a log that is a folder is ErrNotPlain, with a Root and with a Path
 runlog	TestAReadOfALinkAtTheLogsNameIsErrNotPlain	linux,darwin	A read of a log that is a link to another file is ErrNotPlain and reads none of that file's records

@@ -181,7 +181,9 @@ that changes the shape of its own fields in `extra` names a version there and ch
   compacts the log or acts on a run it read back.
 - It keeps no copy and performs no undo. A way back, if a program has one, is a field of its own in
   `extra`, and taking it is the program's.
-- It redacts nothing. What a caller gives it is written as given.
+- It redacts nothing unless `Redact` is set. With a [`redact.Set`](../redact/README.md) there, each string and
+  number of a line, keys included, is scrubbed before the line is written, and the line is never longer. Each
+  string is scrubbed on its own, so a value spread across two strings goes through. `Read` returns what was written.
 
 `go doc github.com/birdtable/go-run/runlog` has the rest; every exported name is documented.
 `FuzzRead` is the reader's fuzz target, and its seeds in `testdata/fuzz/FuzzRead/` run in every

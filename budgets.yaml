@@ -21,3 +21,11 @@ pre-push-cpu: 45
 release-floor: 4
 release-budget: 15
 release-budget-session: 60
+# redact: Set.Bytes of a 64 KiB line of log text with 100 values in the Set and none in the line, in milliseconds
+# per line (go test -run '^$' -bench Scrub64KiB100Values/NoValue ./redact). The floor is the least of three runs of
+# 200 lines on the Darwin-arm64 host above, under heavy load (1-minute load near 45 just after): 1.99, 2.01 and
+# 1.95 ms, so a quiet host's floor is lower and the row has room. No tier runs it, so
+# no gate judges it: a change to redact's search reruns the benchmark and keeps it under the row, and a run over the
+# row brings Aho-Corasick over all forms in, behind the same API.
+redact-scrub-floor: 2
+redact-scrub-budget: 10

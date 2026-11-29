@@ -1,0 +1,430 @@
+// Package redact takes registered secret values out of text: as written and in any letter case, as base64 at any
+// offset in a longer run, with invisible runes put between their characters, and split by spaces, line breaks or
+// control characters. Each match becomes Mark. A Set never logs or returns a value it holds.
+package redact
+
+import (
+	"bytes"
+	"encoding/base64"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"unicode"
+	"unicode/utf8"
+)
+
+// Mark replaces each stretch of text that holds a registered value, once however many values the stretch holds. None
+// of its characters is in a base64 alphabet, is whitespace, a control or invisible, and none needs escaping in JSON.
+const Mark = "***"
+
+// MinLen is the fewest bytes a value may have once its whitespace, controls and invisible runes are taken out and
+// its letters case-folded.
+const MinLen = 8
+
+// DefaultMax is the most values a Set holds when it was not made by NewSet with a cap of its own. Each value costs
+// every scrub a pass for each of its forms, so a program that adds a value per request and never removes one would
+// slow every log line without end; 256 is far more than a program's own credentials, and ErrFull says so at once.
+const DefaultMax = 256
+
+var (
+	// ErrTooShort is a value with fewer than MinLen bytes once squashed and case-folded.
+	ErrTooShort = errors.New("redact: the value is too short to scrub")
+	// ErrInvalid is an empty value, or one that is not UTF-8.
+	ErrInvalid = errors.New("redact: the value is empty or not UTF-8")
+	// ErrFull is an Add to a Set that already holds its cap of values.
+	ErrFull = errors.New("redact: the set holds its most values")
+	// ErrNotEncodable is what a Set's MarshalJSON and MarshalText return: a Set is never written out.
+	ErrNotEncodable = errors.New("redact: a Set is not written out")
+)
+
+// Set is the registered values, safe for concurrent use. The zero value is ready and holds at most DefaultMax values.
+// Nothing reads a value back out of it, and printing it with any verb prints only its type.
+type Set struct {
+	mu  sync.Mutex // held by Add and Remove; a scrub reads the matcher with no lock
+	cap int
+	m   atomic.Pointer[matcher]
+}
+
+// NewSet is an empty Set that holds at most max values, DefaultMax when max is 0 or less.
+func NewSet(max int) *Set { return &Set{cap: max} }
+
+// matcher is the values, built whole by Add or Remove and never changed after, with an index of their forms for
+// each view a scrub searches.
+type matcher struct {
+	entries []*entry
+	folded  [views]*index // each value case-folded, in each view
+	b64     [views]*index // the base64 forms, exact; only the raw and squashed views are searched
+}
+
+// newMatcher is the matcher of entries.
+func newMatcher(entries []*entry) *matcher {
+	m := &matcher{entries: entries}
+	for k := range views {
+		var folded, b64 [][]byte
+		for _, e := range entries {
+			folded = append(folded, e.folded[k])
+			b64 = append(b64, e.b64...)
+		}
+		m.folded[k], m.b64[k] = newIndex(folded), newIndex(b64)
+	}
+	return m
+}
+
+// keyLen is the bytes an index keys a form by: every form has at least this many, since a value has MinLen once
+// squashed and folded, and its base64 runs are longer than it.
+const keyLen = 8
+
+// index finds many forms in one pass over a view: each position's next keyLen bytes are tested against a filter of
+// 65536 bits, and only where the filter holds are they looked up and the forms they start compared whole.
+type index struct {
+	filter [1 << 16 / 64]uint64
+	forms  map[uint64][][]byte // by their first keyLen bytes
+	short  [][]byte            // forms under keyLen bytes, searched one by one; none in practice
+}
+
+// newIndex is the index of forms, each kept once.
+func newIndex(forms [][]byte) *index {
+	x := &index{forms: map[uint64][][]byte{}}
+	for _, f := range forms {
+		if len(f) < keyLen {
+			if !slices.ContainsFunc(x.short, func(g []byte) bool { return bytes.Equal(f, g) }) {
+				x.short = append(x.short, f)
+			}
+			continue
+		}
+		key := binary.LittleEndian.Uint64(f)
+		if slices.ContainsFunc(x.forms[key], func(g []byte) bool { return bytes.Equal(f, g) }) {
+			continue
+		}
+		x.forms[key] = append(x.forms[key], f)
+		h := hash16(key)
+		x.filter[h/64] |= 1 << (h % 64)
+	}
+	return x
+}
+
+// hash16 is 16 bits of key, spread by a Fibonacci multiply.
+func hash16(key uint64) uint64 { return (key * 0x9e3779b97f4a7c15) >> 48 }
+
+// find appends to all the text span of every match of a form of x in v, overlapping matches included. at maps v's
+// bytes to the text's; nil means v is the text.
+func (x *index) find(all []span, v []byte, at []span) []span {
+	for _, f := range x.short {
+		all = find(all, v, at, f)
+	}
+	if len(x.forms) == 0 {
+		return all
+	}
+	for i := 0; i+keyLen <= len(v); i++ {
+		key := binary.LittleEndian.Uint64(v[i:])
+		if h := hash16(key); x.filter[h/64]&(1<<(h%64)) == 0 {
+			continue
+		}
+		for _, f := range x.forms[key] {
+			if bytes.HasPrefix(v[i:], f) {
+				all = append(all, textSpan(i, len(f), at))
+			}
+		}
+	}
+	return all
+}
+
+// textSpan is the text span of the view bytes [i, i+n).
+func textSpan(i, n int, at []span) span {
+	if at == nil {
+		return span{i, i + n}
+	}
+	return span{at[i].start, at[i+n-1].end}
+}
+
+// entry is one value's forms, each in the shape the view it is matched in has.
+type entry struct {
+	value  []byte
+	folded [views][]byte // the value case-folded, in the shape of each view
+	b64    [][]byte      // the base64 forms, matched exactly in the raw and squashed views
+}
+
+// The views of a text: the text itself; with invisible runes taken out; and with whitespace and controls taken out too.
+const (
+	rawView = iota
+	visibleView
+	squashedView
+	views
+)
+
+// Add registers value, and every form of it, for each scrub from the next call on. A value already registered
+// changes nothing. A refusal is ErrInvalid, ErrTooShort or ErrFull, carries nothing of the value, and leaves the Set
+// as it was.
+func (s *Set) Add(value string) error {
+	if value == "" || !utf8.ValidString(value) {
+		return ErrInvalid
+	}
+	e := newEntry([]byte(value))
+	if len(e.folded[squashedView]) < MinLen {
+		return ErrTooShort
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var old []*entry
+	if m := s.m.Load(); m != nil {
+		old = m.entries
+	}
+	if slices.ContainsFunc(old, func(o *entry) bool { return bytes.Equal(o.value, e.value) }) {
+		return nil
+	}
+	if len(old) >= cmpOr(s.cap, DefaultMax) {
+		return ErrFull
+	}
+	s.m.Store(newMatcher(append(slices.Clip(old), e)))
+	return nil
+}
+
+// Remove takes value out of the Set for each scrub from the next call on. A value the Set does not hold changes
+// nothing.
+func (s *Set) Remove(value string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.m.Load()
+	if m == nil {
+		return
+	}
+	i := slices.IndexFunc(m.entries, func(o *entry) bool { return string(o.value) == value })
+	if i < 0 {
+		return
+	}
+	s.m.Store(newMatcher(slices.Delete(slices.Clone(m.entries), i, i+1)))
+}
+
+// cmpOr is n when it is above 0, and def when it is not.
+func cmpOr(n, def int) int {
+	if n > 0 {
+		return n
+	}
+	return def
+}
+
+// newEntry is v's forms: v case-folded in each view's shape; the base64 runs of v at each of the three alignments in
+// both alphabets with the partial characters at each edge left out; and v's four whole encodings.
+func newEntry(v []byte) *entry {
+	e := &entry{value: v}
+	for k := range views {
+		e.folded[k], _ = view(v, k, true)
+	}
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.URLEncoding} {
+		for k := range 3 {
+			s := enc.EncodeToString(append(make([]byte, k), v...))
+			start, end := (8*k+5)/6, 8*(k+len(v))/6 // the characters whose six bits all come from v
+			e.b64 = append(e.b64, []byte(s[start:end]))
+		}
+	}
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		e.b64 = append(e.b64, []byte(enc.EncodeToString(v)))
+	}
+	return e
+}
+
+// invisibles are the runes the visible and squashed views take out: format characters (zero-width space and
+// joiners, the word joiner, the BOM, the bidi controls, the soft hyphen), the variation selectors, the other
+// default-ignorable code points (the Hangul fillers among them) and the braille blank.
+var invisibles = []*unicode.RangeTable{ //nolint:gochecknoglobals // a fixed table, read only
+	unicode.Cf,
+	unicode.Variation_Selector,
+	unicode.Other_Default_Ignorable_Code_Point,
+	{R16: []unicode.Range16{{Lo: 0x2800, Hi: 0x2800, Stride: 1}, {Lo: 0x3164, Hi: 0x3164, Stride: 1}}},
+}
+
+// removed is whether the view k takes r out: an invisible rune from the visible and squashed views, and whitespace
+// and controls from the squashed view too.
+func removed(r rune, k int) bool {
+	switch k {
+	case visibleView:
+		return unicode.IsOneOf(invisibles, r)
+	case squashedView:
+		return unicode.IsOneOf(invisibles, r) || unicode.IsSpace(r) || unicode.IsControl(r)
+	}
+	return false
+}
+
+// fold is r's simple case fold: the least rune of its orbit, so every case copy of a letter folds to one rune, which
+// is never longer in UTF-8 than any of them.
+func fold(r rune) rune {
+	if r < utf8.RuneSelf {
+		if 'a' <= r && r <= 'z' {
+			return r - 'a' + 'A'
+		}
+		return r
+	}
+	least := r
+	for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+		least = min(least, f)
+	}
+	return least
+}
+
+// view is text in the view k, case-folded when folded, and at, where at[i] is the text span of the rune the view's
+// byte i comes from. A byte that is not UTF-8 is kept as it is, so a view never drops bytes it cannot read. When the
+// view is the text itself, v is text and at is nil.
+func view(text []byte, k int, folded bool) (v []byte, at []span) {
+	var buf [utf8.UTFMax]byte
+	for i := 0; i < len(text); {
+		n, out, same := next(text[i:], k, folded, &buf)
+		if at == nil && !same {
+			v, at = viewFrom(text, i)
+		}
+		if at != nil {
+			v = append(v, out...)
+			for range out {
+				at = append(at, span{i, i + n})
+			}
+		}
+		i += n
+	}
+	if at == nil {
+		return text, nil
+	}
+	return v, at
+}
+
+// next is how the view k takes the rune at the start of b: the rune's n bytes, what the view holds for them (none
+// when it takes the rune out, the folded rune in buf when it folds), and whether that is b[:n] as it is. A byte that
+// is not UTF-8 is its own rune, kept as it is.
+func next(b []byte, k int, folded bool, buf *[utf8.UTFMax]byte) (n int, out []byte, same bool) {
+	if c := b[0]; c < utf8.RuneSelf { // ASCII has no invisible rune, and folds by itself
+		switch {
+		case k == squashedView && (c <= ' ' || c == 0x7f):
+			return 1, nil, false
+		case folded && 'a' <= c && c <= 'z':
+			buf[0] = c - 'a' + 'A'
+			return 1, buf[:1], false
+		}
+		return 1, b[:1], true
+	}
+	r, n := utf8.DecodeRune(b)
+	switch {
+	case r == utf8.RuneError && n == 1:
+		return 1, b[:1], true
+	case removed(r, k):
+		return n, nil, false
+	}
+	if folded {
+		if f := fold(r); f != r {
+			return n, buf[:utf8.EncodeRune(buf[:], f)], false
+		}
+	}
+	return n, b[:n], true
+}
+
+// viewFrom is a view's start when the text's first change is at i: the bytes before it, each its own span. A view
+// is never longer than its text, since folding takes no rune to a longer one, so neither slice grows again.
+func viewFrom(text []byte, i int) (v []byte, at []span) {
+	v, at = make([]byte, i, len(text)), make([]span, i, len(text))
+	copy(v, text[:i])
+	for j := range i {
+		at[j] = span{j, j + 1}
+	}
+	return v, at
+}
+
+// span is the bytes [start, end) of the text.
+type span struct{ start, end int }
+
+// spans is every stretch of text a registered form takes, merged where they overlap or touch, in order. Each value
+// is matched case-folded in each view, and its base64 forms exactly in the text and in the squashed view.
+func (m *matcher) spans(text []byte) []span {
+	var all []span
+	for k := range views {
+		v, at := view(text, k, true)
+		all = m.folded[k].find(all, v, at)
+	}
+	for _, k := range []int{rawView, squashedView} {
+		v, at := view(text, k, false)
+		all = m.b64[k].find(all, v, at)
+	}
+	return merge(all)
+}
+
+// find appends to all the text span of every match of f in v, overlapping matches included. at maps v's bytes to
+// the text's; nil means v is the text.
+func find(all []span, v []byte, at []span, f []byte) []span {
+	for i := 0; i+len(f) <= len(v); i++ {
+		j := bytes.Index(v[i:], f)
+		if j < 0 {
+			break
+		}
+		i += j
+		all = append(all, textSpan(i, len(f), at))
+	}
+	return all
+}
+
+// merge is spans sorted, with the ones that overlap or touch made one.
+func merge(spans []span) []span {
+	slices.SortFunc(spans, func(a, b span) int { return a.start - b.start })
+	var out []span
+	for _, s := range spans {
+		if n := len(out); n > 0 && s.start <= out[n-1].end {
+			out[n-1].end = max(out[n-1].end, s.end)
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// apply is text with each span replaced by Mark. The spans are in order and apart.
+func apply(text []byte, spans []span) []byte {
+	if len(spans) == 0 {
+		return text
+	}
+	out := make([]byte, 0, len(text))
+	at := 0
+	for _, s := range spans {
+		out = append(append(out, text[at:s.start]...), Mark...)
+		at = s.end
+	}
+	return append(out, text[at:]...)
+}
+
+// Bytes is b with every registered value, in each of its forms, replaced by Mark. The result is never longer than
+// b, and is b itself when nothing matched. A nil or empty Set returns b.
+func (s *Set) Bytes(b []byte) []byte {
+	m := s.load()
+	if m == nil {
+		return b
+	}
+	return apply(b, m.spans(b))
+}
+
+// String is t with every registered value, in each of its forms, replaced by Mark. The result is never longer than t.
+func (s *Set) String(t string) string {
+	if s.load() == nil {
+		return t
+	}
+	return string(s.Bytes([]byte(t)))
+}
+
+// load is the Set's matcher, nil for a nil Set or one with no value.
+func (s *Set) load() *matcher {
+	if s == nil {
+		return nil
+	}
+	if m := s.m.Load(); m != nil && len(m.entries) > 0 {
+		return m
+	}
+	return nil
+}
+
+// Format prints the type alone, for every verb: a Set's values are never printed.
+func (s *Set) Format(f fmt.State, _ rune) {
+	_, _ = io.WriteString(f, "redact.Set") //nolint:errcheck // Format returns nothing; fmt keeps a write's failure itself
+}
+
+// MarshalJSON is ErrNotEncodable: a Set's values are never written out.
+func (s *Set) MarshalJSON() ([]byte, error) { return nil, ErrNotEncodable }
+
+// MarshalText is ErrNotEncodable: a Set's values are never written out.
+func (s *Set) MarshalText() ([]byte, error) { return nil, ErrNotEncodable }

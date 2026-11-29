@@ -143,6 +143,8 @@ func plants(mod string) []plant {
 	return []plant{
 		{"exit/p.go", "exit", mod + "/lib", "layer-exit"},
 		{"exit/p_test.go", "exit", "golang.org/x/sys/cpu", "layer-exit-tests"},
+		{"redact/p.go", "redact", mod + "/lib", "layer-redact"},
+		{"redact/p_test.go", "redact", mod + "/lib", "layer-redact-tests"},
 		{"runlog/p.go", "runlog", mod + "/lib", "layer-runlog"},
 		{"runlog/p_test.go", "runlog", mod + "/lib", "layer-runlog-tests"},
 		{"version/p.go", "version", mod + "/lib", "layer-version"},
@@ -180,7 +182,7 @@ func plantsStep(ctx context.Context, _ []string, _, stderr io.Writer) error {
 		}
 	}
 	const mod = "github.com/birdtable/go-run"
-	for _, p := range []string{"exit", "runlog", "version", "lib"} {
+	for _, p := range []string{"exit", "redact", "runlog", "version", "lib"} {
 		if err := put(work, p+"/stub.go", "package "+p+"\n"); err != nil {
 			return err
 		}
