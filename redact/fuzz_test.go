@@ -117,7 +117,12 @@ func FuzzScrub(f *testing.F) {
 	// "0" + "00000100" + "000000" through a Writer is "0***0***": no form of the value is in it, though a reading of
 	// it against the text could keep a "0" from inside the value. Only a form in the output is checked for a leak.
 	f.Add("00000100", []byte("0"), []byte("000000"), uint8(0), []byte("0"))
+	f.Add("******00", []byte("****"), []byte("00"), uint8('X'), []byte("0"))
 	f.Fuzz(func(t *testing.T, value string, pre, post []byte, how uint8, splits []byte) {
+		// The text around the value holds no byte of Mark, so a "*" in the output is a Mark's or the value's own,
+		// and survives reads the output one way: with "*" around it, "****" + "******00" + "00" scrubs to
+		// "*******00", which also reads as the pre-text marked and the value's first "*" kept.
+		pre, post = bytes.ReplaceAll(pre, []byte("*"), []byte("+")), bytes.ReplaceAll(post, []byte("*"), []byte("+"))
 		text := append(append(append([]byte{}, pre...), render(value, how)...), post...)
 		if got := (&Set{}).Bytes(text); !bytes.Equal(got, text) {
 			t.Fatalf("an empty Set changed %q to %q", text, got)
