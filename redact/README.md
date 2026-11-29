@@ -47,7 +47,7 @@ another and a value's forms side by side come out as one mark.
 - **A scrub is never longer than its input.** A value has at least 8 bytes (`MinLen`), and the mark has 3, so a log line checked for length before the scrub still fits after it.
 - **A stream is caught across writes.** A `Writer` holds back the end of what it was given only while that end could be the start of a value, and writes the rest at once. A value split across any number of writes is caught, and so is a rune split across two.
 - **Close marks a held start of 4 bytes or more.** A start of 1 to 3 bytes is written as it is: a 1 to 3 byte prefix of an 8-byte-minimum value is under half of it, and marking every common short ending of a stream would mark ordinary text.
-- **The hold is capped** at `HoldCap` (64 KiB). Past it, the held text is written as the mark.
+- **The hold is capped** at `HoldCap` (64 KiB of raw text, a value's own bytes included). Past it, the held text is written as the mark.
 - **A Set never gives a value back.** It prints as `redact.Set` with every `fmt` verb, and encoding it as JSON or text is `ErrNotEncodable`.
 
 ## Scrub first
@@ -64,7 +64,7 @@ the value goes through.
 - **A value over 24,573 bytes,** whose padded base64 is longer than `MaxLen`, half of `HoldCap`: `Add` refuses it with `ErrTooLong`, since a `Writer` could not hold back the whole of its start and pass none of it.
 - **A value under 8 bytes,** once its whitespace, controls and invisible runes are taken out and its letters case-folded: `Add` refuses it with `ErrTooShort`, since a short value would mark ordinary words.
 - **A value spread across two JSON strings of one `runlog` line.** Each string is scrubbed on its own.
-- **A value broken by more than 64 KiB** of whitespace or invisible runes in a stream: past `HoldCap` the held part is marked and released, and the value's later characters may show.
+- **A value whose text in a stream runs past 64 KiB,** its own bytes and the whitespace or invisible runes that split it counted together: past `HoldCap` the held part is marked and released, and the value's later characters may show. The value's own bytes count: the longest value `Add` takes, with two spaces after each character, is 73,719 bytes in the stream, though its whitespace is under 48 KiB.
 
 ## How many values a Set holds
 
