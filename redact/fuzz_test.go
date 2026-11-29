@@ -26,12 +26,71 @@ func render(value string, how uint8) string {
 	return value
 }
 
-// survives is whether out holds any form of a registered value in any view: the matcher run over the output, and,
-// apart from it, the value and its padded standard encoding looked for as they are.
-func survives(s *Set, value string, out []byte) bool {
-	return len(s.load().spans(out)) != 0 ||
-		bytes.Contains(out, []byte(value)) ||
-		bytes.Contains(out, []byte(base64.StdEncoding.EncodeToString([]byte(value))))
+// survives is whether out shows a byte of a copy of a registered value in text. out is text with parts of it each
+// written as Mark, so it is read against text every way it can be: a byte of text kept in out leaks when it lies
+// inside a match of any form of a value in text, as the matcher finds them, or of the value or its padded standard
+// encoding as they are. When out can be read more than one way, one reading that keeps such a byte is a leak, and
+// out that cannot be read as text with parts marked is one too. A match in out made only of Mark's bytes and text
+// that was never a value's is not a leak: the value's own bytes were all marked.
+func survives(s *Set, value string, text, out []byte) bool {
+	inside := make([]bool, len(text))
+	spans := s.load().spans(text)
+	for _, f := range [][]byte{[]byte(value), []byte(base64.StdEncoding.EncodeToString([]byte(value)))} {
+		for i := 0; i+len(f) <= len(text); i++ {
+			if bytes.Equal(text[i:i+len(f)], f) {
+				spans = append(spans, span{i, i + len(f)})
+			}
+		}
+	}
+	for _, sp := range spans {
+		for i := sp.start; i < sp.end; i++ {
+			inside[i] = true
+		}
+	}
+	return !readsAsMarked(text, out, inside, false) || readsAsMarked(text, out, inside, true)
+}
+
+// readsAsMarked is whether out is text with some of its parts each written as Mark, read so that, when leak is
+// true, at least one byte inside a value is kept.
+func readsAsMarked(text, out []byte, inside []bool, leak bool) bool {
+	n, m := len(text), len(out)
+	// at[k][j][i]: text[:i] reads as out[:j], with a kept byte inside a value when k is 1
+	at := [2][][]bool{make([][]bool, m+1), make([][]bool, m+1)}
+	for k := range at {
+		for j := range at[k] {
+			at[k][j] = make([]bool, n+1)
+		}
+	}
+	at[0][0][0] = true
+	for j := 0; j <= m; j++ {
+		for k := range 2 {
+			from := -1 // a Mark ending at out[j] may stand for text from here on
+			if j >= len(Mark) && bytes.Equal(out[j-len(Mark):j], []byte(Mark)) {
+				for i := 0; i <= n && from < 0; i++ {
+					if at[k][j-len(Mark)][i] {
+						from = i
+					}
+				}
+			}
+			for i := 0; i <= n; i++ {
+				if from >= 0 && i >= from {
+					at[k][j][i] = true
+				}
+				if !at[k][j][i] || i == n || j == m || text[i] != out[j] {
+					continue
+				}
+				kk := k
+				if inside[i] {
+					kk = 1
+				}
+				at[kk][j+1][i+1] = true
+			}
+		}
+	}
+	if leak {
+		return at[1][m][n]
+	}
+	return at[0][m][n] || at[1][m][n]
 }
 
 // No registered value survives a scrub in any form, whole or through a Writer split at any points, and the output
@@ -46,6 +105,10 @@ func FuzzScrub(f *testing.F) {
 	f.Add("correct horse battery", []byte("pw="), []byte{}, uint8(5), []byte{4, 4, 4})
 	f.Add(planted, []byte("Authorization: Basic "), []byte("=="), uint8(13), []byte{2, 7})
 	f.Add(planted, []byte{0xe2, 0x80}, []byte{0x8b}, uint8(4), []byte{1, 1})
+	// A value holding Mark's byte: "0" + "*0000000" with invisibles between its characters + "0000000" scrubs to
+	// "0***0000000", where Mark's last "*" and the text after the value spell the value again. Every byte of the value
+	// is marked, so it is no leak, and Add keeps such values: refusing one would leave it unmasked entirely.
+	f.Add("*0000000", []byte("0"), []byte("0000000"), uint8('m'), []byte("0"))
 	f.Fuzz(func(t *testing.T, value string, pre, post []byte, how uint8, splits []byte) {
 		text := append(append(append([]byte{}, pre...), render(value, how)...), post...)
 		if got := (&Set{}).Bytes(text); !bytes.Equal(got, text) {
@@ -59,10 +122,10 @@ func FuzzScrub(f *testing.F) {
 			return
 		}
 		whole := s.Bytes(text)
-		if survives(s, value, whole) || len(whole) > len(text) {
+		if survives(s, value, text, whole) || len(whole) > len(text) {
 			t.Fatalf("Bytes of %q is %q", text, whole)
 		}
-		if out := writeAll(t, s, text, splits); survives(s, value, out) || len(out) > len(text) {
+		if out := writeAll(t, s, text, splits); survives(s, value, text, out) || len(out) > len(text) {
 			t.Fatalf("a Writer split at %v of %q wrote %q", splits, text, out)
 		}
 	})
@@ -89,4 +152,37 @@ func writeAll(t *testing.T, s *Set, text, splits []byte) []byte {
 		t.Fatal(err)
 	}
 	return out.Bytes()
+}
+
+// survives finds a value byte kept in the output, and passes Mark's bytes that spell a value with text that was
+// never one.
+//
+// What it costs when this fails: the fuzz run passes a Writer that shows a value's tail, or stops on output that
+// shows none of it.
+func TestSurvivesCountsOnlyAValueByteKept(t *testing.T) {
+	t.Parallel()
+	s := set(t, planted)
+	text := "x " + planted + " y"
+	for _, c := range []struct {
+		out  string
+		leak bool
+	}{
+		{"x " + Mark + " y", false},
+		{text, true},
+		{"x " + Mark + "3y y", true},
+		{"x Qv" + Mark + " y", true},
+		{"x " + Mark + " z", true}, // not text with parts marked
+	} {
+		if got := survives(s, planted, []byte(text), []byte(c.out)); got != c.leak {
+			t.Errorf("survives of %q is %v, want %v", c.out, got, c.leak)
+		}
+	}
+	star := set(t, "*0000000")
+	in := "0*​‮0​‮0​‮0​‮0​‮0​‮0​‮00000000"
+	if survives(star, "*0000000", []byte(in), []byte("0***0000000")) {
+		t.Error("Mark's last byte and the text after the value are counted as a leak")
+	}
+	if !survives(star, "*0000000", []byte(in), []byte("0*"+Mark+"0000000")) {
+		t.Error("the value's own '*' kept before its Mark is not counted as a leak")
+	}
 }
