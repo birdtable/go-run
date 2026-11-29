@@ -21,6 +21,7 @@ import (
 
 	"github.com/birdtable/go-files/confine"
 	"github.com/birdtable/go-files/write"
+	"github.com/birdtable/go-run/redact"
 )
 
 // ErrNoPath is the error of a Log with no Path: there is no default place for a log.
@@ -60,6 +61,12 @@ type Log struct {
 	// carries no write. DirPerm is not used. With no Root a log is by its Path: the folder is made with DirPerm,
 	// then opened as a root for each write.
 	Root *os.Root
+	// Redact, when set, takes its values out of every line before it is written: each string and number of the line,
+	// keys included, is scrubbed on its own, so a value split across two strings or two writes is not caught. A
+	// scrubbed line is never longer. Read does not scrub: the file holds what was written. A line is refused, and
+	// nothing written, when two keys of one object scrub to the same text, such as two case copies of a value, or a
+	// value and a literal Mark: the encoder takes them as a duplicate name.
+	Redact *redact.Set
 	// bound is a test's shorter defaultHold.
 	bound time.Duration
 }
@@ -111,6 +118,10 @@ func (l Log) appendLine(ctx context.Context, b []byte) (err error) {
 	if err := l.tooLong(b); err != nil {
 		return err
 	}
+	b, err = l.scrub(b)
+	if err != nil {
+		return err
+	}
 	root, name, release, err := l.held()
 	if err != nil {
 		return err
@@ -134,6 +145,40 @@ func (l Log) appendLine(ctx context.Context, b []byte) (err error) {
 		return err
 	}
 	return errors.Join(f.Sync(), f.Close())
+}
+
+// scrub is the line b with each of its strings and numbers scrubbed by Redact, and b itself when Redact is nil or
+// took nothing out. A number that held a value is written as the string Mark. The scrub is of the decoded text, so a
+// value the JSON escapes is caught, and a mark never falls across a quote.
+func (l Log) scrub(b []byte) ([]byte, error) {
+	if l.Redact == nil {
+		return b, nil
+	}
+	dec := jsontext.NewDecoder(bytes.NewReader(b), opts())
+	var out bytes.Buffer
+	enc := jsontext.NewEncoder(&out, opts())
+	changed := false
+	for {
+		tok, err := dec.ReadToken()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		if k := tok.Kind(); k == '"' || k == '0' {
+			if t, s := tok.String(), l.Redact.String(tok.String()); t != s {
+				tok, changed = jsontext.String(s), true
+			}
+		}
+		if err := enc.WriteToken(tok); err != nil {
+			return nil, err
+		}
+	}
+	if !changed {
+		return b, nil
+	}
+	return bytes.TrimSuffix(out.Bytes(), []byte("\n")), nil
 }
 
 // tooLong is ErrLineTooLong when the line b is longer than MaxLine, and nil when it is not.

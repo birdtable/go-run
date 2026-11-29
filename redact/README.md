@@ -1,0 +1,101 @@
+# redact
+
+Takes registered secret values out of text a program writes, before anyone reads it.
+
+[![Go reference](https://pkg.go.dev/badge/github.com/birdtable/go-run/redact.svg)](https://pkg.go.dev/github.com/birdtable/go-run/redact)
+
+A `Set` holds the values. `Set.Bytes` and `Set.String` scrub text whole. A `Writer` scrubs a stream as it is
+written. Each stretch of text that holds a value becomes `***`.
+
+## Install
+
+```sh
+go get github.com/birdtable/go-run/redact
+```
+
+## Quick start
+
+```go
+s := redact.NewSet(0) // the default cap, DefaultMax values
+if err := s.Add(token); err != nil {
+	return err // ErrTooShort, ErrTooLong, ErrInvalid or ErrFull; the error holds nothing of the value
+}
+fmt.Println(s.String("Authorization: Bearer " + token)) // Authorization: Bearer ***
+
+w := redact.NewWriter(os.Stderr, s)
+defer w.Close() // only Close writes the held end of the stream
+cmd.Stderr = w
+```
+
+A `runlog.Log` with `Redact` set scrubs every line before it is written.
+
+## What is taken out
+
+A value is taken out in each of these forms, and in any mix of them:
+
+- as written, and in any letter case, by simple Unicode case folding, so `TOKEN`, `token` and `ToKeN` are all one value, in any script;
+- as base64, in the standard and URL alphabets, padded or not, whole or inside a longer base64 run at any of the three alignments. At most the one partial character at each edge of the run is left;
+- with invisible runes put between its characters: format characters (zero-width space and joiners, the word joiner, the byte-order mark, the bidi controls, the soft hyphen, tags), variation selectors, the other default-ignorable code points, the Hangul fillers and the braille blank;
+- split by whitespace, line breaks or control characters.
+
+The base64 forms are matched exactly: case changes a base64 string's bytes. Overlapping values, a value inside
+another and a value's forms side by side come out as one mark.
+
+## What it promises
+
+- **Text holding no registered value comes back byte for byte.** A nil or empty `Set` changes nothing.
+- **A scrub is never longer than its input.** A value has at least 8 bytes (`MinLen`), and the mark has 3, so a log line checked for length before the scrub still fits after it.
+- **A stream is caught across writes.** A `Writer` holds back the end of what it was given only while that end could be the start of a value, and writes the rest at once. A value split across any number of writes is caught, and so is a rune split across two.
+- **Close marks a held start of 4 bytes or more.** A start of 1 to 3 bytes is written as it is: a 1 to 3 byte prefix of an 8-byte-minimum value is under half of it, and marking every common short ending of a stream would mark ordinary text.
+- **The hold is capped** at `HoldCap` (64 KiB). Past it, the held text is written as the mark.
+- **A Set never gives a value back.** It prints as `redact.Set` with every `fmt` verb, and encoding it as JSON or text is `ErrNotEncodable`.
+
+## Scrub first
+
+Scrub text before anything else touches it: before lower-casing, parsing, re-encoding, truncating or any other
+transform. The forms above are the ones the scrub knows. A transform can make a form it does not know, and then
+the value goes through.
+
+## What it does not take out
+
+- **Other encodings:** hex, percent-encoding (`%41`), and JSON `A` escapes outside `runlog`. `runlog` scrubs each string after decoding it, so escapes in its own lines are caught.
+- **A terminal escape sequence inside a value,** such as `\x1b[1m`: the ESC is a control and goes, but `[1m`, which a terminal does not show, stays and breaks the match.
+- **A combining mark between a value's characters,** such as U+0336: combining marks are not invisible runes, so they stay and break the match.
+- **A value over 24,573 bytes,** whose padded base64 is longer than `MaxLen`, half of `HoldCap`: `Add` refuses it with `ErrTooLong`, since a `Writer` could not hold back the whole of its start and pass none of it.
+- **A value under 8 bytes,** once its whitespace, controls and invisible runes are taken out and its letters case-folded: `Add` refuses it with `ErrTooShort`, since a short value would mark ordinary words.
+- **A value spread across two JSON strings of one `runlog` line.** Each string is scrubbed on its own.
+- **A value broken by more than 64 KiB** of whitespace or invisible runes in a stream: past `HoldCap` the held part is marked and released, and the value's later characters may show.
+
+## How many values a Set holds
+
+`NewSet(max)` holds at most `max` values. The zero `Set`, and `NewSet(0)`, hold at most `DefaultMax`, 256.
+Past the cap, `Add` is `ErrFull`. Each value costs every scrub a little, so a program that adds a value for
+each request and never removes one would slow every log line without end. 256 is far more than a program's
+own credentials, and `ErrFull` says at once when that is not so. A refused `Add`, for any reason, leaves the
+`Set` as it was. `Remove` takes a value out, from the next scrub on. `Add` and `Remove` are safe while other
+goroutines scrub.
+
+## Close every Writer
+
+Only `Close` writes the held end of a stream, so a `Writer` that is never closed loses it. `Unclosed()` counts
+the Writers the garbage collector found unclosed. A program's tests check that it stays 0.
+
+## Speed
+
+A scrub reads each of the text's views once, whatever the number of values: a 64 KiB line with 100 values
+takes about 2 ms on an Apple M5 Pro under load. `budgets.yaml` holds the row.
+
+`go doc github.com/birdtable/go-run/redact` has the rest; every exported name is documented.
+`FuzzScrub` is the fuzz target, and its seeds run in every `go test`.
+
+## Built on, adds, configured by
+
+**Built on:** the standard library alone: `unicode`'s range tables and case folding, and `encoding/base64`.
+
+**Adds:** a scrub of the shapes a secret takes in output that a plain `strings.ReplaceAll` misses: case copies, base64 at any offset, invisible runes, split lines and streams.
+
+**Your program configures:** the values, the Set's cap, and where each `Writer` writes.
+
+## Systems
+
+The same on Linux, macOS and Windows: it makes no call to the operating system.
