@@ -33,7 +33,7 @@ A `runlog.Log` with `Redact` set scrubs every line before it is written.
 
 A value is taken out in each of these forms, and in any mix of them:
 
-- as written, and in any letter case, by simple Unicode case folding, so `TOKEN`, `token` and `ToKeN` are all one value, in any script;
+- as written, and in any letter case, by simple Unicode case folding, so `TOKEN`, `token` and `ToKeN` are all one value, in any script. The dotted capital I (U+0130) and the dotless i (U+0131) are folded as `i` too, though simple folding leaves each alone, since a program that lower- or upper-cases them writes `i` or `I`;
 - as base64, in the standard and URL alphabets, padded or not, whole or inside a longer base64 run at any of the three alignments. At most the one partial character at each edge of the run is left;
 - with invisible runes put between its characters: format characters (zero-width space and joiners, the word joiner, the byte-order mark, the bidi controls, the soft hyphen, tags), variation selectors, the other default-ignorable code points, the Hangul fillers and the braille blank;
 - split by whitespace, line breaks or control characters.
@@ -48,7 +48,7 @@ another and a value's forms side by side come out as one mark.
 - **A stream is caught across writes.** A `Writer` holds back the end of what it was given only while that end could be the start of a value, and writes the rest at once. A value split across any number of writes is caught, and so is a rune split across two.
 - **Close marks a held start of 4 bytes or more.** A start of 1 to 3 bytes is written as it is: a 1 to 3 byte prefix of an 8-byte-minimum value is under half of it, and marking every common short ending of a stream would mark ordinary text.
 - **The hold is capped** at `HoldCap` (64 KiB of raw text, a value's own bytes included). A value `Add` takes fits half of it however its letters are spelled. A match is written as the mark as soon as it is whole, and only its end that could start another copy stays held, so copies of a value that overlap or sit side by side, however many, never add up in the hold and come out as one mark. Past it, the held text is written as the mark.
-- **A Set never gives a value back.** It prints as `redact.Set` with every `fmt` verb, and encoding it as JSON or text is `ErrNotEncodable`.
+- **A Set never gives a value back.** It prints as `redact.Set` with every `fmt` verb, and encoding it as JSON or text is `ErrNotEncodable`. A `Writer` prints as `redact.Writer` with every verb, so the text it holds, which can be a whole value, is never printed with it.
 
 ## Scrub first
 
@@ -63,6 +63,7 @@ the value goes through.
 - **A combining mark between a value's characters,** such as U+0336: combining marks are not invisible runes, so they stay and break the match.
 - **A value wider than `MaxLen`,** half of `HoldCap`: `Add` refuses it with `ErrTooLong` when its padded base64, or the value with each letter written as its widest case copy, is longer, since that spelling would not fit inside half of a `Writer`'s hold. Case folding can triple a letter's bytes (the Kelvin sign, U+212A, 3 bytes, folds as `k`), so a value of digits may have 24,573 bytes and one of `k` alone 10,921. Within `MaxLen`, whitespace or invisible runes can still widen a value past the hold, as the last item says.
 - **A value under 8 bytes,** once its whitespace, controls and invisible runes are taken out and its letters case-folded: `Add` refuses it with `ErrTooShort`, since a short value would mark ordinary words.
+- **Probes by code the program does not trust.** A Set is no defence when the stream carries output of such code, a job run from a fork, say: code that writes text into a scrubbed stream and reads what comes out can learn whether its text starts a registered value, from the hold and from the mark Close writes.
 - **A value spread across two JSON strings of one `runlog` line.** Each string is scrubbed on its own.
 - **The whitespace and invisible runes that open a value in a stream.** A `Writer` writes them before any character of the value reaches it, since whitespace and invisible runes start no value, so a value that begins with them can come out with them before its mark. None of the value's characters show; `Set.Bytes` and `Set.String` mark them with the rest.
 - **A value whose text in a stream runs past 64 KiB:** past `HoldCap` the held part is marked and released, and the value's later characters may show. The cap counts the stream's raw bytes, not the value's view. A value spelled at its widest, with nothing between its characters, fits half of it, so only whitespace or invisible runes between its characters widen a value past it: the longest value `Add` takes, with two spaces after each character, is 73,719 bytes in a stream, though its whitespace is under 48 KiB.

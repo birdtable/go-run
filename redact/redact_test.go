@@ -97,11 +97,23 @@ func TestAValueIsTakenOutOfALongerBase64RunAtEachAlignment(t *testing.T) {
 	}
 }
 
-// A non-ASCII value is taken out in upper, lower and mixed case, Kelvin sign and long s among them.
+// A non-ASCII value is taken out in upper, lower and mixed case, Kelvin sign and long s among them, and a value
+// holding U+0131 or U+0130 once a program upper- or lower-cases it, though those two letters are alone in their
+// simple case orbits.
 //
 // What it costs when this fails: a secret in a script other than Latin, or one a program upper-cases, is logged.
 func TestANonASCIIValueIsTakenOutInAnyCase(t *testing.T) {
 	t.Parallel()
+	for _, v := range []struct{ value, cased string }{
+		{"yıldız-anahtar", strings.ToUpper("yıldız-anahtar")},
+		{"İSTANBUL-ANAHTAR", strings.ToLower("İSTANBUL-ANAHTAR")},
+		{"istanbul-anahtar", "İSTANBUL-ANAHTAR"},
+		{"YILDIZ-ANAHTAR", "yıldız-anahtar"},
+	} {
+		if got := set(t, v.value).String("[" + v.cased + "]"); got != "["+Mark+"]" {
+			t.Errorf("%q cased as %q: %q", v.value, v.cased, got)
+		}
+	}
 	s := set(t, "Ключ-Straße-kelvin")
 	for _, form := range []string{"Ключ-Straße-kelvin", "КЛЮЧ-STRAßE-KELVIN", "ключ-straße-kelvin", "кЛюЧ-sTrAßE-\u212aelvin", "Ключ-\u017ftraße-kelvin"} {
 		if got := s.String("[" + form + "]"); got != "["+Mark+"]" {
@@ -277,6 +289,34 @@ func TestASetNeverPrintsOrEncodesItsValues(t *testing.T) {
 	}
 	if b, err := json.Marshal(struct{ S *Set }{s}); err == nil || strings.Contains(string(b), "trout") {
 		t.Errorf("JSON of a holder is %q, %v", b, err)
+	}
+}
+
+// A Writer prints as its type alone with every verb, while it holds a whole value: one a longer value starts with.
+//
+// What it costs when this fails: a debug print of the Writer, log.Println(w) or a %v of it, writes the value it holds.
+func TestAWriterNeverPrintsWhatItHolds(t *testing.T) {
+	t.Parallel()
+	const value = "hunter2-Sesame-Open"
+	var out strings.Builder
+	w := NewWriter(&out, set(t, value, value+"-and-more"))
+	if _, err := w.Write([]byte(value)); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(w.held), "unter") {
+		t.Fatalf("the Writer holds %d bytes without the value: the row needs it held", len(w.held))
+	}
+	hex := fmt.Sprintf("%x", value)
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x"} {
+		if got := fmt.Sprintf(verb, w); got != "redact.Writer" || strings.Contains(got, "unter") || strings.Contains(got, hex[:8]) {
+			t.Errorf("%s prints %q", verb, got)
+		}
+	}
+	if got := fmt.Sprintln(w); got != "redact.Writer\n" {
+		t.Errorf("Println prints %q", got)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 

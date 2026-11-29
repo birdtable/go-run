@@ -265,14 +265,23 @@ func removed(r rune, k int) bool {
 	return false
 }
 
+// dottedI is U+0130 LATIN CAPITAL LETTER I WITH DOT ABOVE or U+0131 LATIN SMALL LETTER DOTLESS I. Each is alone in
+// its simple case orbit, yet unicode.ToLower of U+0130 is i and unicode.ToUpper of U+0131 is I, so a value cased
+// by a program would leave its orbit. fold and widestCopy put both in the orbit of i: an i matched too many costs
+// only a mark.
+func dottedI(r rune) bool { return r == 'İ' || r == 'ı' }
+
 // fold is r's simple case fold: the least rune of its orbit, so every case copy of a letter folds to one rune, which
-// is never longer in UTF-8 than any of them.
+// is never longer in UTF-8 than any of them. U+0130 and U+0131 are in the orbit of i, as dottedI says.
 func fold(r rune) rune {
 	if r < utf8.RuneSelf {
 		if 'a' <= r && r <= 'z' {
 			return r - 'a' + 'A'
 		}
 		return r
+	}
+	if dottedI(r) {
+		return 'I'
 	}
 	least := r
 	for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
@@ -291,8 +300,11 @@ func widest(value string) int {
 	return n
 }
 
-// widestCopy is the most UTF-8 bytes of a rune in r's case orbit, r's own included.
+// widestCopy is the most UTF-8 bytes of a rune in r's case orbit, r's own included: 2 for i, I, U+0130 and U+0131.
 func widestCopy(r rune) int {
+	if fold(r) == 'I' {
+		return utf8.RuneLen('İ')
+	}
 	w := utf8.RuneLen(r)
 	for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
 		w = max(w, utf8.RuneLen(f))
