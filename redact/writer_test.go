@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"runtime"
 	"slices"
 	"strings"
@@ -291,6 +292,86 @@ func TestTheWidestSpellingOfTheLongestValueIsCaughtAcrossWrites(t *testing.T) {
 		for _, cut := range cuts {
 			if got := stream(t, s, spelled[:cut], spelled[cut:]); got != "x "+Mark+" y" {
 				t.Errorf("%s split at %d of %d: %d bytes out, starting %.40q", name, cut, len(spelled), len(got), got)
+			}
+		}
+	}
+}
+
+// chunks is text cut every n bytes.
+func chunks(text string, n int) []string {
+	var parts []string
+	for len(text) > n {
+		parts, text = append(parts, text[:n]), text[n:]
+	}
+	return append(parts, text)
+}
+
+// A value that is a repeat of a shorter string, written over and over past HoldCap, plain and at its widest
+// spelling, in small writes and split in two at a table of offsets, comes out as one mark with none of its letters,
+// and the Writer never holds more than one value's width.
+//
+// What it costs when this fails: a periodic or low-entropy secret written in a loop runs the hold past its cap and
+// shows the end of its last copy.
+func TestAChainOfOverlappingCopiesNeverPassesTheHold(t *testing.T) {
+	t.Parallel()
+	v := widestValue()
+	s := NewSet(1)
+	if err := s.Add(v); err != nil {
+		t.Fatal(err)
+	}
+	period := v[:len(v)/4]
+	for name, r := range map[string]*strings.Replacer{
+		"both":        strings.NewReplacer("k", "K", "s", "ſ"),
+		"plain ASCII": strings.NewReplacer(),
+	} {
+		p := r.Replace(period)
+		n := 3*HoldCap/len(p) + 4 // past the cap three times over
+		spelled := "x " + strings.Repeat(p, n) + " y"
+		splits := map[string][]string{}
+		for _, size := range []int{1000, 4096, len(p) - 1, len(p) + 1} {
+			splits[fmt.Sprintf("writes of %d", size)] = chunks(spelled, size)
+		}
+		for _, at := range []int{HoldCap, HoldCap + 1, 2 * HoldCap, len(spelled) - 3*len(p), len(spelled) - len(p) - 1, len(spelled) - 6} {
+			splits[fmt.Sprintf("split at %d", at)] = []string{spelled[:at], spelled[at:]}
+		}
+		for how, parts := range splits {
+			var out bytes.Buffer
+			w := NewWriter(&out, s)
+			most := 0
+			for _, part := range parts {
+				if _, err := w.Write([]byte(part)); err != nil {
+					t.Fatal(err)
+				}
+				most = max(most, len(w.held))
+			}
+			if err := w.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if got := out.String(); got != "x "+Mark+" y" {
+				t.Errorf("%s, %d periods, %s: %d bytes out, ending %q", name, n, how, len(got), got[max(0, len(got)-40):])
+			}
+			if most > MaxLen+utf8.UTFMax {
+				t.Errorf("%s, %s: the hold reached %d bytes, past one value's widest %d", name, how, most, MaxLen)
+			}
+		}
+	}
+}
+
+// Copies of a value that is not a repeat of a shorter string, side by side, apart and in small writes, come out as
+// a scrub of the whole text does.
+//
+// What it costs when this fails: the chain's fix changes how ordinary repeated values are marked.
+func TestCopiesOfAValueThatDoesNotRepeatComeOutAsAScrub(t *testing.T) {
+	t.Parallel()
+	s := set(t, planted)
+	for _, text := range []string{
+		"a " + strings.Repeat(planted+" ", 50) + "b",
+		"a " + strings.Repeat(planted, 50) + " b",
+		"a " + strings.Repeat(planted+"​", 50) + " b",
+	} {
+		for _, size := range []int{1, 3, 7, len(planted), 100} {
+			if got, want := stream(t, s, chunks(text, size)...), s.String(text); got != want {
+				t.Errorf("writes of %d: %q, want %q", size, got, want)
 			}
 		}
 	}

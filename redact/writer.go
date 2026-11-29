@@ -13,11 +13,12 @@ import (
 // ErrClosed is a Write or Close after Close.
 var ErrClosed = errors.New("redact: the writer is closed")
 
-// HoldCap is the most raw stream bytes a Writer holds back: a value's own, as wide as it is spelled, and the runes
-// that split it. A value spelled at its widest is at most MaxLen bytes, so one held match and a held start of the
-// next fit it, however their letters are spelled. Past it, the held text is written as Mark, and a value whose text
-// runs past it may show its later characters: one split by whitespace or invisible runes, or the last of a chain of
-// overlapping copies of a value, which the hold keeps as one span.
+// HoldCap is the most raw stream bytes a Writer holds back: the start of a value that is not yet decided, as wide as
+// it is spelled, and the runes that split it. A value spelled at its widest is at most MaxLen bytes, so a held start
+// fits it, however its letters are spelled. A match is written as Mark once it is whole, and only its end that could
+// also start the next copy of a value stays held, so a chain of overlapping copies never grows the hold. Past it,
+// the held text is written as Mark, and a value whose text runs past it may show its later characters: one split by
+// whitespace or invisible runes.
 const HoldCap = 64 << 10
 
 // closeMin is the fewest view bytes of a value's start that Close marks: a 1 to 3 byte prefix of a value of at
@@ -38,6 +39,8 @@ type Writer struct {
 	w      io.Writer
 	s      *Set
 	held   []byte
+	masked int  // the length of held's start that is inside a match whose Mark is already written
+	joined bool // what was written ends in a Mark that reaches held's start, so a match there joins it
 	err    error
 	closed *atomic.Bool // apart from the Writer, so the cleanup that reads it does not keep the Writer alive
 }
@@ -72,7 +75,9 @@ func (w *Writer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// emit writes the scrubbed text before the hold and keeps the rest.
+// emit writes the scrubbed text before the hold and keeps the rest. A match that runs into the hold is written as
+// Mark up to the hold, and the held part of it is kept as masked, so its Mark is not written again and its text is
+// never written: a chain of overlapping matches comes out as one Mark, however long it runs.
 func (w *Writer) emit() error {
 	buf := w.held
 	cut := len(buf) - partialRune(buf)
@@ -81,20 +86,58 @@ func (w *Writer) emit() error {
 		spans = m.spans(buf)
 		cut, _ = m.holdFrom(buf[:cut])
 	}
-	for _, s := range spans {
-		if s.start < cut && cut < s.end {
-			cut = s.start // a whole match runs into the hold, so it is held with it
-		}
+	spans = w.withMasked(spans)
+	masked := 0
+	out := before(spans, cut)
+	if n := len(out); n < len(spans) && spans[n].start <= cut {
+		masked = spans[n].end - cut // a match runs into the hold: its Mark is written now, its held part kept masked
+		out = append(out, span{spans[n].start, cut})
 	}
-	out := apply(buf[:cut], before(spans, cut))
+	joined := w.joined
+	if n := len(out); n > 0 && out[n-1].end == cut {
+		joined = true
+	} else if cut > 0 {
+		joined = false
+	}
+	text := w.apply(buf[:cut], out)
 	if len(buf)-cut > HoldCap {
-		out, cut = append(out, Mark...), len(buf)
+		if !joined {
+			text = append(text, Mark...)
+		}
+		cut, masked, joined = len(buf), 0, true
 	}
-	if err := w.write(out); err != nil {
+	if err := w.write(text); err != nil {
 		return err
 	}
 	w.held = append(w.held[:0], buf[cut:]...)
+	w.masked, w.joined = masked, joined
 	return nil
+}
+
+// withMasked is spans with the held text's masked start added to them.
+func (w *Writer) withMasked(spans []span) []span {
+	if w.masked == 0 {
+		return spans
+	}
+	return merge(append(spans, span{0, w.masked}))
+}
+
+// apply is text with each span replaced by Mark, but for a span at the held text's start that joins the Mark
+// written already.
+func (w *Writer) apply(text []byte, spans []span) []byte {
+	if w.joined && len(spans) > 0 && spans[0].start == 0 {
+		return apply(text[spans[0].end:], shift(spans[1:], spans[0].end))
+	}
+	return apply(text, spans)
+}
+
+// shift is spans moved back by n bytes.
+func shift(spans []span, n int) []span {
+	out := make([]span, len(spans))
+	for i, s := range spans {
+		out[i] = span{s.start - n, s.end - n}
+	}
+	return out
 }
 
 // write writes b to the underlying writer, and keeps its failure.
@@ -136,16 +179,16 @@ func (w *Writer) Close() error {
 		return w.err
 	}
 	buf := w.held
-	w.held = nil
-	m := w.s.load()
-	if m == nil {
-		return w.write(buf)
+	var spans []span
+	if m := w.s.load(); m != nil {
+		spans = m.spans(buf)
+		if at, n := m.holdFrom(buf); n >= closeMin {
+			spans = merge(append(spans, span{at, len(buf)}))
+		}
 	}
-	spans := m.spans(buf)
-	if at, n := m.holdFrom(buf); n >= closeMin {
-		spans = merge(append(spans, span{at, len(buf)}))
-	}
-	return w.write(apply(buf, spans))
+	text := w.apply(buf, w.withMasked(spans))
+	w.held, w.masked, w.joined = nil, 0, false
+	return w.write(text)
 }
 
 // holdFrom is where in text the earliest end that is the start of a form, and not the whole of it, begins, as

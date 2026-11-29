@@ -32,8 +32,8 @@ const MinLen = 8
 // the value, and the value with each rune written as the widest case copy that folds as it does. A fold can triple
 // a letter's bytes (U+212A KELVIN SIGN, 3 bytes, folds as k), so a value of digits may have 24,573 bytes and one of
 // k alone 10,921. Two such forms and a rune split across writes fit HoldCap, so one match is held whole however it
-// is spelled. Whitespace or invisible runes between its characters can widen it past the hold, and so can a chain
-// of overlapping copies of a value, which the hold keeps as one span.
+// is spelled; a match is written as Mark once it is whole, so overlapping copies never add up in the hold. Only
+// whitespace or invisible runes put between a value's characters can widen it past the hold.
 const MaxLen = HoldCap/2 - utf8.UTFMax
 
 // DefaultMax is the most values a Set holds when it was not made by NewSet with a cap of its own. Each value costs
