@@ -17,6 +17,8 @@ go tool -modfile=tools/task.mod task pre-push   # format, vet, lint, tests, secu
 
 `task pre-commit` is the quick set a commit runs. `task --list` shows the rest.
 
+A clone that points `core.hooksPath` at `hooks/` runs the hooks folder as the checked-out tree has it, so a branch can change what runs on your machine. Check out an outside pull request only in a clone where the hooks aren't installed, or read it on GitHub. A test keeps `hooks/` to `pre-push` alone.
+
 ## Commits and pull requests
 
 - One change to a pull request, with the tests that hold it.
