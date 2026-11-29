@@ -6,8 +6,8 @@ github.com/birdtable/go-run v0.9.1 h1:ZKBMPdSRzu6HXO1Ttz0UZM7vr3n09zamzy2ciHSGDB
 github.com/birdtable/go-run v0.9.1/go.mod h1:8ZxPmogK15AZHcl0GYpbllYDJcRN49OIGm9JsvKBVFg=
 github.com/birdtable/go-testkit v0.3.1 h1:ochpuiBPj29SIwpVeYqNWOfkxef0nlWREzKcgM3N6DU=
 github.com/birdtable/go-testkit v0.3.1/go.mod h1:4NZgsg8gJU/2MwyYv8MyJO9sh2j+rjGyPmcYfVS0Lz8=
-github.com/birdtable/hatch v0.7.0 h1:nHON71w0t1goPLZaxYC//WJwAMjp35R9ALSQWY53DrM=
-github.com/birdtable/hatch v0.7.0/go.mod h1:9ukyR7IkieWeXE3QJnSeWutCRFXDzE9zL0ctfRz/XZ4=
+github.com/birdtable/hatch v0.8.0 h1:6YLRWwhLZMUqNjHskRsxOcGWyn6qEHTZfF/IvIOP6jg=
+github.com/birdtable/hatch v0.8.0/go.mod h1:9ukyR7IkieWeXE3QJnSeWutCRFXDzE9zL0ctfRz/XZ4=
 github.com/bitfield/gotestdox v0.2.2 h1:x6RcPAbBbErKLnapz1QeAlf3ospg8efBsedU93CDsnE=
 github.com/bitfield/gotestdox v0.2.2/go.mod h1:D+gwtS0urjBrzguAkTM2wodsTQYFHdpx8eqRJ3N+9pY=
 github.com/ebitengine/purego v0.11.2 h1:WWiTx8rD8zYdOwSj8O/NiNbsOvSAgJMTlyV1XlbUSeU=
