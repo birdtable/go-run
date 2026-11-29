@@ -11,7 +11,7 @@ Adds [`redact`](redact/README.md), for programs that must keep their own secrets
 
 Tested on Linux (amd64), macOS (arm64) and Windows (amd64).
 
-What redact does not take out yet, each named in its README:
+What redact does not do yet:
 
 - A terminal escape sequence or a combining mark between a value's characters breaks the match, and the value goes through.
 - A Writer scans all the text it holds on every Write, so a long run of tiny writes of whitespace or invisible runes after the possible start of a value costs time that grows with the square of what is held, up to HoldCap. Nothing leaks; it is slow.

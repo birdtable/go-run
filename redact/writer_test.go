@@ -357,10 +357,6 @@ func TestAChainOfOverlappingCopiesNeverPassesTheHold(t *testing.T) {
 	}
 }
 
-// Copies of a value that is not a repeat of a shorter string, side by side, apart and in small writes, come out as
-// a scrub of the whole text does.
-//
-// What it costs when this fails: the chain's fix changes how ordinary repeated values are marked.
 // Close writes no part of a match whose Mark is already written: with two values whose ends overlap, the first
 // value's match runs into the hold, its Mark is written, and its held tail, the start of the second value, is
 // masked. Close leaves that tail out.
@@ -383,6 +379,10 @@ func TestCloseWritesNoHeldPartOfAMatchAlreadyMarked(t *testing.T) {
 	}
 }
 
+// Copies of a value that is not a repeat of a shorter string, side by side, apart and in small writes, come out as
+// a scrub of the whole text does.
+//
+// What it costs when this fails: the chain's fix changes how ordinary repeated values are marked.
 func TestCopiesOfAValueThatDoesNotRepeatComeOutAsAScrub(t *testing.T) {
 	t.Parallel()
 	s := set(t, planted)
