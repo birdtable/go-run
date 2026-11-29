@@ -357,6 +357,28 @@ func TestAChainOfOverlappingCopiesNeverPassesTheHold(t *testing.T) {
 	}
 }
 
+// Close writes no part of a match whose Mark is already written: with two values whose ends overlap, the first
+// value's match runs into the hold, its Mark is written, and its held tail, the start of the second value, is
+// masked. Close leaves that tail out.
+//
+// What it costs when this fails: the 1 to 3 bytes of a value's end held at Close are written in clear after its Mark.
+func TestCloseWritesNoHeldPartOfAMatchAlreadyMarked(t *testing.T) {
+	t.Parallel()
+	for _, second := range []string{"ijKLMNOPQR", "hijKLMNOPQ", "jKLMNOPQRS"} {
+		var out bytes.Buffer
+		w := NewWriter(&out, set(t, "abcdefghij", second))
+		if _, err := w.Write([]byte("xx abcdefghij")); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if got := out.String(); got != "xx "+Mark {
+			t.Errorf("with %q: %q, want %q", second, got, "xx "+Mark)
+		}
+	}
+}
+
 // Copies of a value that is not a repeat of a shorter string, side by side, apart and in small writes, come out as
 // a scrub of the whole text does.
 //
