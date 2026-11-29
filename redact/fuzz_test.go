@@ -3,8 +3,10 @@ package redact
 import (
 	"bytes"
 	"encoding/base64"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // render is value in the shape how names: as written, in one of the base64 encodings inside a longer run, or with
@@ -30,7 +32,8 @@ func render(value string, how uint8) string {
 // the matcher finds in any view, or the value or its padded standard encoding as they are. Such a form is no leak
 // when it is made only of Mark's bytes and text that was never a value's: out is text with parts of it each written
 // as Mark, and it is read against text every way it can be. A byte of text kept in out shows the value when it lies
-// inside a match in text. One reading that keeps such a byte is enough, and out that cannot be read as text with
+// inside a match in text and is in the value's view: whitespace, controls and invisible runes are not, and a Writer
+// writes those that open a value before it can know a value starts there. One reading that keeps such a byte is enough, and out that cannot be read as text with
 // parts marked counts as a leak too. A reading's Mark stands for at least one byte and never ends inside a match,
 // as a Writer's never does: it marks a match whole. So a value byte shown is missed only where the bytes after a
 // Mark equal the text after the match it covers.
@@ -54,12 +57,21 @@ func survives(s *Set, value string, text, out []byte) bool {
 			inside[i] = true
 		}
 	}
-	return !readsAsMarked(text, out, inside, false) || readsAsMarked(text, out, inside, true)
+	shown := slices.Clone(inside)
+	var buf [utf8.UTFMax]byte
+	for i := 0; i < len(text); {
+		n, v, _ := next(text[i:], squashedView, false, &buf)
+		if len(v) == 0 {
+			clear(shown[i : i+n])
+		}
+		i += n
+	}
+	return !readsAsMarked(text, out, inside, shown, false) || readsAsMarked(text, out, inside, shown, true)
 }
 
-// readsAsMarked is whether out is text with some of its parts each written as Mark, read so that, when leak is
-// true, at least one byte inside a value is kept.
-func readsAsMarked(text, out []byte, inside []bool, leak bool) bool {
+// readsAsMarked is whether out is text with some of its parts each written as Mark, none ending inside a match, read
+// so that, when leak is true, at least one shown byte is kept.
+func readsAsMarked(text, out []byte, inside, shown []bool, leak bool) bool {
 	n, m := len(text), len(out)
 	// at[k][j][i]: text[:i] reads as out[:j], with a kept byte inside a value when k is 1
 	at := [2][][]bool{make([][]bool, m+1), make([][]bool, m+1)}
@@ -87,7 +99,7 @@ func readsAsMarked(text, out []byte, inside []bool, leak bool) bool {
 					continue
 				}
 				kk := k
-				if inside[i] {
+				if shown[i] {
 					kk = 1
 				}
 				at[kk][j+1][i+1] = true
@@ -124,6 +136,10 @@ func FuzzScrub(f *testing.F) {
 	// and Close marks the rest of it, a start of the value. A Mark ending inside the value would read that "0" as
 	// the value's, so no reading's Mark ends inside a match.
 	f.Add("0000000*", []byte("0000000"), []byte("00000000"), uint8('M'), []byte("0"))
+	// " *0000000" with invisibles between its characters, after "0" and split at 48 bytes, through a Writer is
+	// "0 \u200b\u202e***0000000": the space and invisibles that open the value go out before any of its view does,
+	// so a Writer cannot know a value starts there. They are no byte of its view, and no leak.
+	f.Add(" *0000000", []byte("0"), []byte("0000000"), uint8('m'), []byte("0"))
 	f.Fuzz(func(t *testing.T, value string, pre, post []byte, how uint8, splits []byte) {
 		// The text around the value holds no byte of Mark, so a "*" in the output is a Mark's or the value's own,
 		// and survives reads the output one way: with "*" around it, "****" + "******00" + "00" scrubs to
@@ -203,5 +219,13 @@ func TestSurvivesCountsOnlyAValueByteKept(t *testing.T) {
 	}
 	if !survives(star, "*0000000", []byte(in), []byte("0*"+Mark+"0000000")) {
 		t.Error("the value's own '*' kept before its Mark is not counted as a leak")
+	}
+	spaced := set(t, " *0000000")
+	in = "0" + render(" *0000000", 'm') + "0000000"
+	if survives(spaced, " *0000000", []byte(in), []byte("0 \u200b\u202e"+Mark+"0000000")) {
+		t.Error("the whitespace and invisibles opening a value are counted as a leak")
+	}
+	if !survives(spaced, " *0000000", []byte(in), []byte("0 \u200b\u202e*"+Mark+"0000000")) {
+		t.Error("the value's '*' kept after its opening whitespace is not counted as a leak")
 	}
 }
