@@ -47,7 +47,7 @@ another and a value's forms side by side come out as one mark.
 - **A scrub is never longer than its input.** A value has at least 8 bytes (`MinLen`), and the mark has 3, so a log line checked for length before the scrub still fits after it.
 - **A stream is caught across writes.** A `Writer` holds back the end of what it was given only while that end could be the start of a value, and writes the rest at once. A value split across any number of writes is caught, and so is a rune split across two.
 - **Close marks a held start of 4 bytes or more.** A start of 1 to 3 bytes is written as it is: a 1 to 3 byte prefix of an 8-byte-minimum value is under half of it, and marking every common short ending of a stream would mark ordinary text.
-- **The hold is capped** at `HoldCap` (64 KiB of raw text, a value's own bytes included). Past it, the held text is written as the mark.
+- **The hold is capped** at `HoldCap` (64 KiB of raw text, a value's own bytes included). One match of a value `Add` takes fits half of it however its letters are spelled; a chain of overlapping copies is held as one span and can pass it (see below). Past it, the held text is written as the mark.
 - **A Set never gives a value back.** It prints as `redact.Set` with every `fmt` verb, and encoding it as JSON or text is `ErrNotEncodable`.
 
 ## Scrub first
@@ -61,12 +61,11 @@ the value goes through.
 - **Other encodings:** hex, percent-encoding (`%41`), and JSON `A` escapes outside `runlog`. `runlog` scrubs each string after decoding it, so escapes in its own lines are caught.
 - **A terminal escape sequence inside a value,** such as `\x1b[1m`: the ESC is a control and goes, but `[1m`, which a terminal does not show, stays and breaks the match.
 - **A combining mark between a value's characters,** such as U+0336: combining marks are not invisible runes, so they stay and break the match.
-- **A value over 24,573 bytes,** whose padded base64 is longer than `MaxLen`, half of `HoldCap`: `Add` refuses it with `ErrTooLong`, since its view would not fit inside half of a `Writer`'s hold. Within `MaxLen`, a stream can still widen a value past the hold, as the last item says.
+- **A value wider than `MaxLen`,** half of `HoldCap`: `Add` refuses it with `ErrTooLong` when its padded base64, or the value with each letter written as its widest case copy, is longer, since that spelling would not fit inside half of a `Writer`'s hold. Case folding can triple a letter's bytes (the Kelvin sign, U+212A, 3 bytes, folds as `k`), so a value of digits may have 24,573 bytes and one of `k` alone 10,921. Within `MaxLen`, whitespace or invisible runes can still widen a value past the hold, as the last item says.
 - **A value under 8 bytes,** once its whitespace, controls and invisible runes are taken out and its letters case-folded: `Add` refuses it with `ErrTooShort`, since a short value would mark ordinary words.
 - **A value spread across two JSON strings of one `runlog` line.** Each string is scrubbed on its own.
-- **A value whose text in a stream runs past 64 KiB:** past `HoldCap` the held part is marked and released, and the value's later characters may show. The cap counts the stream's raw bytes, not the value's view, so two things widen a value toward it:
-  - whitespace or invisible runes between its characters: the longest value `Add` takes, with two spaces after each character, is 73,719 bytes in a stream, though its whitespace is under 48 KiB;
-  - a wider spelling, with nothing between its characters: case folding can triple a letter's bytes, so the same length of `k`, written as Kelvin signs (U+212A, 3 bytes, folded to `k`), is also 73,719 bytes.
+- **A value whose text in a stream runs past 64 KiB:** past `HoldCap` the held part is marked and released, and the value's later characters may show. The cap counts the stream's raw bytes, not the value's view. One match of a value spelled at its widest, with nothing between its characters, fits half of it. Whitespace or invisible runes between its characters can widen a value past it: the longest value `Add` takes, with two spaces after each character, is 73,719 bytes in a stream, though its whitespace is under 48 KiB.
+- **Copies of a value that overlap one another past 64 KiB.** A value whose start is also its end (a periodic or low-entropy value) can run its copies into each other, and the hold keeps the whole chain as one span, so a run of them past `HoldCap` is marked and released and can show most of the last copy. Copies of a value that is a repeat of a shorter string chain even written side by side; other values chain only where their copies overlap. A wide spelling only shortens the run needed.
 
 ## How many values a Set holds
 

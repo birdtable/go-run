@@ -28,9 +28,12 @@ const Mark = "***"
 // its letters case-folded.
 const MinLen = 8
 
-// MaxLen is the most view bytes a value's longest form may have: its padded base64, about 4/3 of the value, so a
-// value of at most 24,573 bytes. It keeps a form's view inside half of HoldCap, but HoldCap counts stream bytes: a
-// value split by whitespace, or spelled wider than its view (a fold can triple a letter's bytes), may pass in part.
+// MaxLen is the most stream bytes a value's widest form may take: the longer of its padded base64, about 4/3 of
+// the value, and the value with each rune written as the widest case copy that folds as it does. A fold can triple
+// a letter's bytes (U+212A KELVIN SIGN, 3 bytes, folds as k), so a value of digits may have 24,573 bytes and one of
+// k alone 10,921. Two such forms and a rune split across writes fit HoldCap, so one match is held whole however it
+// is spelled. Whitespace or invisible runes between its characters can widen it past the hold, and so can a chain
+// of overlapping copies of a value, which the hold keeps as one span.
 const MaxLen = HoldCap/2 - utf8.UTFMax
 
 // DefaultMax is the most values a Set holds when it was not made by NewSet with a cap of its own. Each value costs
@@ -41,7 +44,7 @@ const DefaultMax = 256
 var (
 	// ErrTooShort is a value with fewer than MinLen bytes once squashed and case-folded.
 	ErrTooShort = errors.New("redact: the value is too short to scrub")
-	// ErrTooLong is a value whose padded base64 has more than MaxLen bytes.
+	// ErrTooLong is a value whose padded base64, or whose widest spelling, has more than MaxLen bytes.
 	ErrTooLong = errors.New("redact: the value is too long to scrub in a stream")
 	// ErrInvalid is an empty value, or one that is not UTF-8.
 	ErrInvalid = errors.New("redact: the value is empty or not UTF-8")
@@ -173,7 +176,7 @@ func (s *Set) Add(value string) error {
 	if value == "" || !utf8.ValidString(value) {
 		return ErrInvalid
 	}
-	if base64.StdEncoding.EncodedLen(len(value)) > MaxLen { // the longest form: no other is longer than it
+	if base64.StdEncoding.EncodedLen(len(value)) > MaxLen || widest(value) > MaxLen { // no form is wider than these
 		return ErrTooLong
 	}
 	e := newEntry([]byte(value))
@@ -276,6 +279,25 @@ func fold(r rune) rune {
 		least = min(least, f)
 	}
 	return least
+}
+
+// widest is the most bytes value can take in a stream and still match case-folded with nothing between its
+// characters: each rune written as the widest copy in its case orbit, the runes that fold as it does.
+func widest(value string) int {
+	n := 0
+	for _, r := range value {
+		n += widestCopy(r)
+	}
+	return n
+}
+
+// widestCopy is the most UTF-8 bytes of a rune in r's case orbit, r's own included.
+func widestCopy(r rune) int {
+	w := utf8.RuneLen(r)
+	for f := unicode.SimpleFold(r); f != r; f = unicode.SimpleFold(f) {
+		w = max(w, utf8.RuneLen(f))
+	}
+	return w
 }
 
 // view is text in the view k, case-folded when folded, and at, where at[i] is the text span of the rune the view's
