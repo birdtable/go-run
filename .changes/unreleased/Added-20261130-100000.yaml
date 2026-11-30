@@ -1,0 +1,3 @@
+kind: Added
+body: version.Build.Modified, true when the toolchain recorded vcs.modified for the build, so a build from an uncommitted tree can say so; it is left out of JSON when false, and String does not change.
+time: 2026-11-30T10:00:00.000000+00:00

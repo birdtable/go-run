@@ -25,6 +25,10 @@ type Build struct {
 	Commit string `json:"commit"`
 	// Go is the toolchain the binary was built with, as go1.27.3.
 	Go string `json:"go"`
+	// Modified is true when the toolchain recorded that the tree differed from the commit Go recorded
+	// (vcs.modified), so a dirty build can say so. It is left out of JSON when false, and String
+	// does not print it.
+	Modified bool `json:"modified,omitempty"`
 }
 
 // Stamp is what a build script set with -ldflags -X. Its zero value is nothing stamped.
@@ -57,8 +61,11 @@ func From(info *debug.BuildInfo) Build {
 		b.Version = v
 	}
 	for _, s := range info.Settings {
-		if s.Key == "vcs.revision" {
+		switch s.Key {
+		case "vcs.revision":
 			b.Commit = s.Value
+		case "vcs.modified":
+			b.Modified = s.Value == "true"
 		}
 	}
 	if b.Commit == "" && module.IsPseudoVersion(b.Version) {

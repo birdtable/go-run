@@ -5,9 +5,10 @@ Which build a program is, as `v0.1.0 (712a01e) go1.27.3`.
 [![Go reference](https://pkg.go.dev/badge/github.com/birdtable/go-run/version.svg)](https://pkg.go.dev/github.com/birdtable/go-run/version)
 
 `Read()` takes what Go records in the binary, kept as it was given, and `With(Stamp{...})` lays over it what
-a build script stamped with `-ldflags -X`. A `Build` has three fields, `Version`, `Commit` and `Go` (the
-toolchain), and marshals with the keys `version`, `commit` and `go`. A build with no tag says `(devel)`, and
-its version is never empty.
+a build script stamped with `-ldflags -X`. A `Build` has four fields, `Version`, `Commit`, `Go` (the
+toolchain) and `Modified`, and marshals with the keys `version`, `commit`, `go` and `modified`, the last
+only when true: the toolchain recorded that the tree differed from the commit it names. A build with no tag
+says `(devel)`, and its version is never empty.
 
 ## Install
 

@@ -1,6 +1,7 @@
 package version
 
 import (
+	"encoding/json"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -149,5 +150,45 @@ func TestDevelAndTheCommitGoRecorded(t *testing.T) {
 	}
 	if ran != 2 {
 		t.Fatalf("checked %d differences, want 2", ran)
+	}
+}
+
+// From sets Modified when the toolchain recorded vcs.modified=true, and only then; a JSON of a clean
+// build has no modified key, a dirty one has "modified":true, and String is the same for both.
+//
+// What it costs when this fails: a build from an uncommitted tree looks like a clean one, or a clean
+// build's JSON gains a key a consumer never saw, or String changes under a program that compares it.
+func TestFromSaysADirtyBuildIsModifiedAndNothingElseChanges(t *testing.T) {
+	t.Parallel()
+	ran := 0
+	for _, c := range []struct {
+		name     string
+		info     *debug.BuildInfo
+		modified bool
+		json     string
+	}{
+		{"modified true", info("v0.2.0", "vcs.revision", rev, "vcs.modified", "true"), true,
+			`{"version":"v0.2.0","commit":"` + rev + `","go":"go1.27.3","modified":true}`},
+		{"modified false", info("v0.2.0", "vcs.revision", rev, "vcs.modified", "false"), false,
+			`{"version":"v0.2.0","commit":"` + rev + `","go":"go1.27.3"}`},
+		{"modified absent", info("v0.2.0", "vcs.revision", rev), false,
+			`{"version":"v0.2.0","commit":"` + rev + `","go":"go1.27.3"}`},
+		{"modified before the revision", info("v0.2.0", "vcs.modified", "true", "vcs.revision", rev), true,
+			`{"version":"v0.2.0","commit":"` + rev + `","go":"go1.27.3","modified":true}`},
+	} {
+		ran++
+		b := From(c.info)
+		got, err := json.Marshal(b)
+		if err != nil || b.Modified != c.modified || string(got) != c.json {
+			t.Errorf("%s: Modified %v, JSON %s (%v), want %v and %s", c.name, b.Modified, got, err, c.modified, c.json)
+		}
+	}
+	if ran != 4 {
+		t.Fatalf("checked %d builds, want 4", ran)
+	}
+	dirty := From(info("v0.2.0", "vcs.revision", rev, "vcs.modified", "true"))
+	clean := From(info("v0.2.0", "vcs.revision", rev))
+	if dirty.String() != clean.String() {
+		t.Errorf("String of a dirty build is %q, of a clean one %q, want the same", dirty.String(), clean.String())
 	}
 }
