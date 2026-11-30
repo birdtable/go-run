@@ -11,11 +11,15 @@
 # go clean -testcache, on a Darwin-arm64 host with 15 CPUs: 36.1, 28.9 and 28.9 s of CPU, at loads 5.6, 8.0 and
 # 9.4 before the tier. The row is the floor plus 16 s of room, 56 percent, 9 s over the worst of the three. A push
 # with a fully cold cache that goes red is warmed once and retried, never waived.
+# The wall row is measured from a cold build cache, which go clean -testcache leaves warm: three runs of the tier from
+# fresh clones of main, each with an empty GOCACHE, on the same host at 1-minute loads of 51, 81 and 71 before the
+# tier: 77, 75 and 40 s of wall. Ten times the row must cover the slowest with half again to spare, 115.5 s, so the
+# row is 12 (120 s); at 10 the guard would have killed a push at 100 s that was only slow.
 host: Darwin-arm64
 pre-commit-floor: 1
 pre-commit-budget: 2
 pre-push-floor: 4
-pre-push-budget: 10
+pre-push-budget: 12
 pre-push-cpu-floor: 29
 pre-push-cpu: 45
 release-floor: 4
