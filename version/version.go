@@ -25,7 +25,7 @@ type Build struct {
 	Commit string `json:"commit"`
 	// Go is the toolchain the binary was built with, as go1.27.3.
 	Go string `json:"go"`
-	// Modified is true when the toolchain recorded that the tree was changed since its last commit
+	// Modified is true when the toolchain recorded that the tree differed from the commit Go recorded
 	// (vcs.modified), so a dirty build can say so. It is left out of JSON when false, and String
 	// does not print it.
 	Modified bool `json:"modified,omitempty"`
