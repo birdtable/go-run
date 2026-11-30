@@ -1,5 +1,5 @@
-# Runs go vet and go test on GitHub's hosted runners: Linux and Windows for every pull request, and
-# Linux, macOS and Windows for every push to main, every tag push, and by hand.
+# Runs go vet and go test on GitHub's hosted runners: Linux, macOS and Windows for every pull request,
+# every push to main, every tag push, and by hand.
 # It holds no secret, and its token reads the repository's contents alone. Every module is fetched through the public Go module proxy, as a program that
 # imports go-run fetches them, and nothing is kept in the Actions cache.
 name: test
@@ -24,8 +24,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runs on a push to main, a tag push and by hand; a pull request runs Linux and Windows.
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
+        # Every run, a pull request included, is on the three systems.
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
