@@ -189,7 +189,26 @@ func TestAScrubOfTextWithNoMatchAllocatesAFewTimes(t *testing.T) { //nolint:para
 	if got := r.String(text); got != text {
 		t.Fatal("the clean text changed")
 	}
-	if n := testing.AllocsPerRun(1, func() { _ = r.String(text) }); n > 40 {
-		t.Errorf("a scrub of clean text allocates %v times, want at most 40", n)
+	if n := testing.AllocsPerRun(1, func() { _ = r.String(text) }); n > allocBound {
+		t.Errorf("a scrub of clean text allocates %v times, want at most %d", n, allocBound)
+	}
+}
+
+// The generic rule takes a value after a quoted key, as slog's JSON handler and most tool output write it,
+// keeps the key and its quote, and leaves a quoted key with a short value alone.
+//
+// What it costs when this fails: a token in a JSON log line goes through, since the quote after the key
+// sat between the name and the colon.
+func TestTheGenericRuleTakesTheValueAfterAQuotedKey(t *testing.T) {
+	t.Parallel()
+	r := common(t)
+	for in, want := range map[string]string{
+		`{"token": "abcdefghijklmnopqrstuv"}`:   `{"token": "[redacted: generic-api-key]"}`,
+		`{'password':'abcdefghijklmnopqrstuv'}`: `{'password':'[redacted: generic-api-key]'}`,
+		`{"token": "short"}`:                    `{"token": "short"}`,
+	} {
+		if got := r.String(in); got != want {
+			t.Errorf("%s: came out as %q, want %q", in, got, want)
+		}
 	}
 }

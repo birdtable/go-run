@@ -42,8 +42,9 @@ the rules a caller passes are the caller's and do not count against the ceiling 
 - `slack-bot-token`: `xoxb-` and its two numbers.
 - `openai-api-key`: an `sk-` key that holds the `T3BlbkFJ` marker.
 - `jwt`: three dot-separated parts, the first two starting `ey`.
-- `generic-api-key`: a name that ends in `key`, `secret`, `token`, `passwd` or `password`, a `:` or `=`, and a value of 16 or more
-  characters; the name and the sign are kept.
+- `generic-api-key`: a name that ends in `key`, `secret`, `token`, `passwd` or `password`, an optional quote, a `:` or `=`, and a value of 16 or more
+  characters; the name, its quote and the sign are kept, so a JSON key matches. `ReplaceAttr` reads a value, not the
+  attribute's key: `slog.String("token", v)` with a `v` of no known shape comes through as given.
 
 The table holds at most 12 rules. A rule past that, or one with no gitleaks id, is a new ticket ruled first. The
 package ships no loader for rule files and no rule set beyond the table, and its patterns are Go `regexp`, whose

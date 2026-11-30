@@ -24,6 +24,7 @@ redact/shape	TestEachShippedRuleTakesItsShapeOutAndLeavesANearMissAlone	all	Each
 redact/shape	TestNewRefusesARuleThatCouldNeverWork	all	New refuses no rules, a blank or repeated ID, a nil Pattern and a Keep past the submatches, as ErrInvalid naming the rule
 redact/shape	TestReplaceAttrRedactsTextAndNothingElse	all	ReplaceAttr redacts a string, a string held as any and an error's text, and leaves other kinds as they came
 redact/shape	TestTextWithNoMatchComesBackAsItWas	all	Text with no match comes back as it was, and the zero Rules changes nothing
+redact/shape	TestTheGenericRuleTakesTheValueAfterAQuotedKey	all	The generic rule takes the value after a quoted key, as JSON writes it, and leaves a short value alone
 redact/shape	TestTheTableHoldsAtMostTwelveRulesEachNamedInTheREADME	all	The shipped table holds at most 12 rules, each a gitleaks-style id the README lists, and Common returns a new slice each call
 redact/shape	TestTwoShapesInOneLineAreEachMarkedUnderTheirOwnID	all	Two shapes in one line are each marked under their own id
 runlog	Test602EntriesCostTheirOwnBytesAndNoEntryReadsTheLog	all	An entry costs its own line: 602 entries of 415 bytes on one run are under twice their bytes in the file, and no entry reads the log

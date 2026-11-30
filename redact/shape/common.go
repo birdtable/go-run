@@ -24,7 +24,7 @@ func table() []shipped {
 		{"slack-bot-token", `xoxb-[0-9]{10,13}-[0-9]{10,13}[a-zA-Z0-9-]*`, 0},
 		{"openai-api-key", `\b(?:sk-(?:proj|svcacct|admin)-(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})T3BlbkFJ(?:[A-Za-z0-9_-]{74}|[A-Za-z0-9_-]{58})|sk-[a-zA-Z0-9]{20}T3BlbkFJ[a-zA-Z0-9]{20})\b`, 0},
 		{"jwt", `\bey[a-zA-Z0-9]{17,}\.ey[a-zA-Z0-9/_-]{17,}\.(?:[a-zA-Z0-9/_-]{10,}={0,2})?`, 0},
-		{"generic-api-key", `(?i)((?:key|secret|token|passw(?:or)?d)\s*[:=]\s*["']?)[A-Za-z0-9_\-./+=]{16,}`, 1},
+		{"generic-api-key", `(?i)((?:key|secret|token|passw(?:or)?d)["']?\s*[:=]\s*["']?)[A-Za-z0-9_\-./+=]{16,}`, 1},
 	}
 }
 
