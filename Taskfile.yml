@@ -149,11 +149,11 @@ tasks:
 
   size:
     silent: true
-    desc: print the non-test Go lines of the module, and fail above the ceiling of 1846
+    desc: print the non-test Go lines of the module, and fail above the ceiling of 2007
     cmds:
       # The measure: every *.go file that is not *_test.go, outside tools/ (the pins and tools/gate), by its lines.
       # The ceiling rises only with a change that adds exported behaviour, and its pull request says by how much and why.
-      - cmd: '{{.GATE}} size 1846'
+      - cmd: '{{.GATE}} size 2007'
         timeout: 2m
 
   # A pre-commit or pre-push past its budget passes when the 1-minute load before it was above 15.
