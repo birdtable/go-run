@@ -99,7 +99,7 @@ linters:
         # This module's layer table : what each package may import, one row for its code and one
         # for its tests. A strict list allows what it names and the standard library, and refuses all else, so each
         # package is a leaf but runlog: exit imports the standard library alone so any program takes it without the look;
-        # redact imports it alone, so any program scrubs its output without taking a log; runlog imports it, go-files'
+        # redact imports it alone, so any program scrubs its output without taking a log; redact/shape imports it alone too; runlog imports it, go-files'
         # write and redact alone (every line is appended through write.Append, which holds the operating system's
         # calls, so runlog makes none, and its strings pass through a redact.Set; its tests may also import x/sys, for a
         # junction on Windows, and go-files' lock); version imports it and golang.org/x/mod/module, which reads the
@@ -124,6 +124,14 @@ linters:
           list-mode: strict
           files: ["**/redact/*_test.go"]
           allow: ["$gostd", "github.com/birdtable/go-run/redact", "github.com/birdtable/go-testkit"]
+        layer-redact-shape:
+          list-mode: strict
+          files: ["**/redact/shape/*.go", "!$test"]
+          allow: ["$gostd"]
+        layer-redact-shape-tests:
+          list-mode: strict
+          files: ["**/redact/shape/*_test.go"]
+          allow: ["$gostd", "github.com/birdtable/go-run/redact/shape", "github.com/birdtable/go-testkit"]
         layer-runlog:
           list-mode: strict
           files: ["**/runlog/*.go", "!$test"]
@@ -146,7 +154,7 @@ linters:
           allow: ["$gostd"]
         layer-no-row:
           list-mode: strict
-          files: ["$all", "!**/exit/*.go", "!**/redact/*.go", "!**/runlog/*.go", "!**/version/*.go", "!**/api/*.go"]
+          files: ["$all", "!**/exit/*.go", "!**/redact/*.go", "!**/redact/shape/*.go", "!**/runlog/*.go", "!**/version/*.go", "!**/api/*.go"]
           allow: ["$gostd"]
         # per-project (go.logging.1, daemon kind only):
         # no-std-log:
