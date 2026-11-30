@@ -35,8 +35,10 @@ A value is taken out in each of these forms, and in any mix of them:
 
 - as written, and in any letter case, by simple Unicode case folding, so `TOKEN`, `token` and `ToKeN` are all one value, in any script. The dotted capital I (U+0130) and the dotless i (U+0131) are folded as `i` too, though simple folding leaves each alone, since a program that lower- or upper-cases them writes `i` or `I`;
 - as base64, in the standard and URL alphabets, padded or not, whole or inside a longer base64 run at any of the three alignments. At most the one partial character at each edge of the run is left;
-- with invisible runes put between its characters: format characters (zero-width space and joiners, the word joiner, the byte-order mark, the bidi controls, the soft hyphen, tags), variation selectors, the other default-ignorable code points, the Hangul fillers and the braille blank;
-- split by whitespace, line breaks or control characters.
+- with invisible runes put between its characters: format characters (zero-width space and joiners, the word joiner, the byte-order mark, the bidi controls, the soft hyphen, tags), variation selectors, the other default-ignorable code points, the Hangul fillers and the braille blank, and the nonspacing and enclosing combining marks (U+0336);
+- split by whitespace, line breaks or control characters, or by a terminal escape sequence, a CSI such as `\x1b[1m` or an OSC up to BEL or ST, with at most 256 bytes of body (a longer or unended one loses only its introducer).
+
+Taking these out can join two stretches of text that hold no value, as folding `i` with the dotted I does: `resume` and `résumé` are one form. The cost is one mark where there was no value, never a value missed; the text as written is still matched as it is.
 
 The base64 forms are matched exactly: case changes a base64 string's bytes. Overlapping values, a value inside
 another and a value's forms side by side come out as one mark.
@@ -59,8 +61,6 @@ the value goes through.
 ## What it does not take out
 
 - **Other encodings:** hex, percent-encoding (`%41`), and JSON `A` escapes outside `runlog`. `runlog` scrubs each string after decoding it, so escapes in its own lines are caught.
-- **A terminal escape sequence inside a value,** such as `\x1b[1m`: the ESC is a control and goes, but `[1m`, which a terminal does not show, stays and breaks the match.
-- **A combining mark between a value's characters,** such as U+0336: combining marks are not invisible runes, so they stay and break the match.
 - **A value wider than `MaxLen`,** half of `HoldCap`: `Add` refuses it with `ErrTooLong` when its padded base64, or the value with each letter written as its widest case copy, is longer, since that spelling would not fit inside half of a `Writer`'s hold. Case folding can triple a letter's bytes (the Kelvin sign, U+212A, 3 bytes, folds as `k`), so a value of digits may have 24,573 bytes and one of `k` alone 10,921. Within `MaxLen`, whitespace or invisible runes can still widen a value past the hold, as the last item says.
 - **A value under 8 bytes,** once its whitespace, controls and invisible runes are taken out and its letters case-folded: `Add` refuses it with `ErrTooShort`, since a short value would mark ordinary words.
 - **Probes by code the program does not trust.** A Set is no defence when the stream carries output of such code, a job run from a fork, say: code that writes text into a scrubbed stream and reads what comes out can learn whether its text starts a registered value, from the hold and from the mark Close writes.

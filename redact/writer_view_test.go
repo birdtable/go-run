@@ -1,0 +1,206 @@
+package redact
+
+import (
+	"bytes"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// oldHoldFrom is what a Writer did before it kept its views: the views of the whole held text, built again on every
+// Write. The tests below hold the new Writer to its output.
+// It is where in text the earliest end that is the start of a form, and not the whole of it, begins, as
+// text's squashed views see it, case-folded for the values and exact for their base64 forms, and the longest such
+// start's length in its view. With no such end it is len(text) and 0.
+func (m *matcher) oldHoldFrom(text []byte) (at, n int) {
+	at = len(text)
+	for _, folded := range []bool{true, false} {
+		v, spans := view(text, squashedView, folded)
+		l := 0
+		for _, e := range m.entries {
+			if folded {
+				l = max(l, startAtEnd(v, e.folded[squashedView]))
+				continue
+			}
+			for _, f := range e.b64 {
+				l = max(l, startAtEnd(v, f))
+			}
+		}
+		if l == 0 {
+			continue
+		}
+		n = max(n, l)
+		if spans == nil {
+			at = min(at, len(v)-l)
+		} else {
+			at = min(at, spans[len(v)-l].start)
+		}
+	}
+	return at, n
+}
+
+// oldEmit is emit as it was: every view of the whole held text, built again.
+func oldEmit(w *Writer) error {
+	buf := w.held
+	cut := len(buf) - partialRune(buf)
+	var spans []span
+	if m := w.s.load(); m != nil {
+		spans = m.spans(buf)
+		cut, _ = m.oldHoldFrom(buf[:cut])
+	}
+	spans = w.withMasked(spans)
+	masked := 0
+	out := before(spans, cut)
+	if n := len(out); n < len(spans) && spans[n].start <= cut {
+		masked = spans[n].end - cut
+		out = append(out, span{spans[n].start, cut})
+	}
+	joined := w.joined
+	if n := len(out); n > 0 && out[n-1].end == cut {
+		joined = true
+	} else if cut > 0 {
+		joined = false
+	}
+	text := w.apply(buf[:cut], out)
+	if len(buf)-cut > HoldCap {
+		if !joined {
+			text = append(text, Mark...)
+		}
+		cut, masked, joined = len(buf), 0, true
+	}
+	if err := w.write(text); err != nil {
+		return err
+	}
+	w.held = append(w.held[:0], buf[cut:]...)
+	w.masked, w.joined = masked, joined
+	return nil
+}
+
+// oldStream is what the Writer before the kept views wrote for the parts, closed.
+func oldStream(s *Set, parts []string) string {
+	var out bytes.Buffer
+	w := &Writer{w: &out, s: s}
+	for _, p := range parts {
+		w.held = append(w.held, p...)
+		_ = oldEmit(w)
+	}
+	buf := w.held
+	var spans []span
+	if m := s.load(); m != nil {
+		spans = m.spans(buf)
+		if at, n := m.oldHoldFrom(buf); n >= closeMin {
+			spans = merge(append(spans, span{at, len(buf)}))
+		}
+	}
+	_ = w.write(w.apply(buf, w.withMasked(spans)))
+	return out.String()
+}
+
+// A Writer that keeps its views writes, for any text split into any writes, what the one that built them again on
+// every Write wrote: values whole and split, in each spelling, with escape sequences cut at every byte, combining
+// marks, runes cut in two and runs of spaces longer than the hold.
+//
+// What it costs when this fails: the Writer lets a value through, or marks text that holds none, only when its
+// writes fall one way, and a test of one split never sees it.
+func TestAWriterThatKeepsItsViewsWritesWhatOneThatReadAgainWrote(t *testing.T) {
+	t.Parallel()
+	s := set(t, planted, "Ünïcode-Sécret_9")
+	plain := []string{
+		planted, "Qv7-tr", "0ut.k3y", "QV7-TR0UT.K3Y", "Ünïcode-Sécret_9", "Ünï", "code-Sécret_9",
+		" ", "  ", "\n", "̶", "​", "é", "e", "ab", "cd-", "ZZ", "\xc3",
+	}
+	escapes := []string{"\x1b[1m", "\x1b[38;5;1", "m", "\x1b]0;t\x07", "\x1b\\", "\x1b", "[", "\u009b1m"}
+	x := uint64(88172645463325252)
+	rnd := func(n int) int {
+		x ^= x << 13
+		x ^= x >> 7
+		x ^= x << 17
+		return int(x % uint64(n))
+	}
+	for i := range 400 {
+		pieces := plain
+		if i%2 == 1 {
+			pieces = append(slices.Clone(plain), escapes...)
+		}
+		var text strings.Builder
+		for range 5 + rnd(40) {
+			text.WriteString(pieces[rnd(len(pieces))])
+		}
+		if i%100 == 0 {
+			text.WriteString(planted[:5] + strings.Repeat(" ", HoldCap+10) + planted[5:])
+		}
+		var parts []string
+		for all := text.String(); all != ""; {
+			n := min(1+rnd(1+rnd(40)), len(all))
+			if i%100 == 0 {
+				n = min(1+rnd(9000), len(all))
+			}
+			parts, all = append(parts, all[:n]), all[n:]
+		}
+		// With no escape sequence the old Writer is the reference. A sequence cut open by a Write was read the old way
+		// there, its payload as text, which matches what no whole text matches and misses what it matches, so with
+		// escapes the reference is one scrub of the whole text, which a Writer's output is when nothing is left held.
+		got, want := stream(t, s, parts...), oldStream(s, parts)
+		if i%2 == 1 {
+			parts = append(parts, "~~~~~~~~~~")
+			got, want = stream(t, s, parts...), s.String(strings.Join(parts, ""))
+		}
+		if got != want {
+			t.Fatalf("round %d, %d writes:\n got %q\nwant %q", i, len(parts), got, want)
+		}
+	}
+}
+
+// 20,000 writes of one space after the start of a value search a number of view bytes that grows with the writes and
+// the longest form, not with the text held: no write reads the held text again.
+//
+// What it costs when this fails: a Write costs the length of what the Writer holds, so a stream of small writes
+// that keeps a value's start held takes the square of its length, 9 s for these 20,000 writes.
+func TestEachWriteSearchesOnlyTheEndOfWhatIsHeld(t *testing.T) {
+	t.Parallel()
+	const writes = 20000
+	s := set(t, planted)
+	var out bytes.Buffer
+	w := NewWriter(&out, s)
+	if _, err := w.Write([]byte(planted[:4])); err != nil {
+		t.Fatal(err)
+	}
+	for range writes {
+		if _, err := w.Write([]byte(" ")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.mu.Lock()
+	scanned := w.scanned
+	w.mu.Unlock()
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if limit := writes * 200; scanned > limit {
+		t.Errorf("%d view bytes searched for %d writes, over %d", scanned, writes, limit)
+	}
+	if out.String() != Mark {
+		t.Errorf("the held start came out as %q, not as one mark", out.String())
+	}
+}
+
+// A value that starts with the letter an escape sequence ends in is held across writes: the squashed view reads that
+// letter as the sequence's last byte, and the text as written still starts the value there.
+//
+// What it costs when this fails: a value a colored line writes after an escape sequence, in two writes, reaches the
+// log in the clear, as its first letter was written before the rest came.
+func TestAValueStartingWithAnEscapeSequencesLastLetterIsHeld(t *testing.T) {
+	t.Parallel()
+	s := set(t, planted)
+	for _, parts := range [][]string{
+		{"\x1b[38;5;1Q", "v7-tr0ut.k3y done"},
+		{"\x1b[1mQ", "v", "7-tr0ut.k3y done"},
+		{"\x1b[38;5;", "1Qv7-tr", "0ut.k3y done"},
+		{"\x1b]0;title\x07Q", "v7-tr0ut.k3y done"},
+	} {
+		got := stream(t, s, parts...)
+		if strings.Contains(got, "Q") || strings.Contains(got, "tr0ut") || !strings.HasSuffix(got, Mark+" done") {
+			t.Errorf("%q came out as %q", parts, got)
+		}
+	}
+}

@@ -357,3 +357,43 @@ func TestAddAndScrubRunTogether(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// A terminal escape sequence put between a value's characters is taken out whole, a CSI, an OSC ended by BEL or by
+// ST and the one-rune C1 forms, and so is a combining mark. A sequence that never ends, or runs past the cap,
+// loses only its introducer, so it takes none of the text after it.
+//
+// What it costs when this fails: a secret that a colored log line or a decorated terminal title splits is
+// written in the clear, or a stray escape swallows text and the next value after it goes unmarked.
+func TestAnEscapeSequenceOrACombiningMarkBetweenCharactersIsTakenOut(t *testing.T) {
+	t.Parallel()
+	s := set(t, planted)
+	for name, sep := range map[string]string{
+		"CSI color":       "\x1b[1m",
+		"CSI with params": "\x1b[38;5;196m",
+		"CSI cursor":      "\x1b[2K",
+		"OSC and BEL":     "\x1b]0;a title\x07",
+		"OSC and ST":      "\x1b]8;;http://x\x1b\\",
+		"C1 CSI":          "\u009b1m",
+		"C1 OSC":          "\u009d0;t\x07",
+		"lone ESC":        "\x1b",
+		"combining":       "̶",
+		"combining acute": "́⃝",
+	} {
+		if got := s.String("<" + interleave(planted, sep) + ">"); got != "<"+Mark+">" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	long := "\x1b]0;" + strings.Repeat("t", escCap+8)
+	for name, text := range map[string]string{
+		"unended OSC":      "\x1b]0;no end " + planted + " end",
+		"OSC past the cap": long + planted,
+		"stray introducer": "\x1b[" + planted,
+	} {
+		if got := s.String(text); !strings.Contains(got, Mark) || strings.Contains(got, planted) {
+			t.Errorf("%s: the value after it came out as %q", name, got)
+		}
+	}
+	if got := s.String("\x1b]0;" + strings.Repeat("t", escCap+8) + "\x1b]x"); strings.Contains(got, Mark) {
+		t.Errorf("text with no value was marked: %q", got)
+	}
+}
