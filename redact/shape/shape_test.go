@@ -183,7 +183,7 @@ func TestTheTableHoldsAtMostTwelveRulesEachNamedInTheREADME(t *testing.T) {
 //
 // What it costs when this fails: a hook that has two seconds to record spends them scrubbing, since a rule
 // started allocating for each stretch it looked at.
-func TestAScrubOfTextWithNoMatchAllocatesAFewTimes(t *testing.T) {
+func TestAScrubOfTextWithNoMatchAllocatesAFewTimes(t *testing.T) { //nolint:paralleltest // serial: AllocsPerRun panics while another test runs in parallel
 	r := common(t)
 	text := strings.Repeat("deploy --env prod, step 4 of 9, bytes 1024\n", 1<<20/43)
 	if got := r.String(text); got != text {

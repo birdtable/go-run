@@ -78,16 +78,18 @@ func (r Rules) Bytes(b []byte) []byte {
 // calls ReplaceAttr on each attribute of a group itself.
 func (r Rules) ReplaceAttr(_ []string, a slog.Attr) slog.Attr {
 	v := a.Value.Resolve()
-	switch v.Kind() {
-	case slog.KindString:
+	if v.Kind() == slog.KindString {
 		a.Value = slog.StringValue(r.String(v.String()))
-	case slog.KindAny:
-		switch x := v.Any().(type) {
-		case string:
-			a.Value = slog.StringValue(r.String(x))
-		case error:
-			a.Value = slog.StringValue(r.String(x.Error()))
-		}
+		return a
+	}
+	if v.Kind() != slog.KindAny {
+		return a
+	}
+	switch x := v.Any().(type) {
+	case string:
+		a.Value = slog.StringValue(r.String(x))
+	case error:
+		a.Value = slog.StringValue(r.String(x.Error()))
 	}
 	return a
 }
