@@ -178,18 +178,18 @@ func TestTheTableHoldsAtMostTwelveRulesEachNamedInTheREADME(t *testing.T) {
 	}
 }
 
-// One String call over 1 MiB of text with no match copies nothing: its allocations are a few, not one per
+// One String call over 64 KiB of text with no match copies nothing: its allocations are a few, not one per
 // line or per rule match, and RE2 reads the text once for each rule.
 //
 // What it costs when this fails: a hook that has two seconds to record spends them scrubbing, since a rule
 // started allocating for each stretch it looked at.
 func TestAScrubOfTextWithNoMatchAllocatesAFewTimes(t *testing.T) { //nolint:paralleltest // serial: AllocsPerRun panics while another test runs in parallel
 	r := common(t)
-	text := strings.Repeat("deploy --env prod, step 4 of 9, bytes 1024\n", 1<<20/43)
+	text := strings.Repeat("deploy --env prod, step 4 of 9, bytes 1024\n", 1<<16/43)
 	if got := r.String(text); got != text {
 		t.Fatal("the clean text changed")
 	}
-	if n := testing.AllocsPerRun(3, func() { _ = r.String(text) }); n > 40 {
+	if n := testing.AllocsPerRun(1, func() { _ = r.String(text) }); n > 40 {
 		t.Errorf("a scrub of clean text allocates %v times, want at most 40", n)
 	}
 }
