@@ -107,7 +107,7 @@ func TestAWriterThatKeepsItsViewsWritesWhatOneThatReadAgainWrote(t *testing.T) {
 	s := set(t, planted, "Ünïcode-Sécret_9")
 	plain := []string{
 		planted, "Qv7-tr", "0ut.k3y", "QV7-TR0UT.K3Y", "Ünïcode-Sécret_9", "Ünï", "code-Sécret_9",
-		" ", "  ", "\n", "̶", "​", "é", "e", "ab", "cd-", "ZZ", "\xc3",
+		" ", "  ", "\n", "\u0336", "\u200b", "é", "e", "ab", "cd-", "ZZ", "\xc3",
 	}
 	escapes := []string{"\x1b[1m", "\x1b[38;5;1", "m", "\x1b]0;t\x07", "\x1b\\", "\x1b", "[", "\u009b1m"}
 	x := uint64(88172645463325252)

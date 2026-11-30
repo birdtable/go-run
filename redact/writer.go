@@ -238,31 +238,43 @@ func (t *track) read(text []byte, final bool) (cv, ca, done int) {
 			if rest[0] >= utf8.RuneSelf && !utf8.FullRune(rest) {
 				break
 			}
-			if done < 0 && t.k == squashedView && intro(rest) {
-				if _, open := sequence(rest); open {
-					cv, ca, done = len(t.v), t.atLen(), i
-				}
+			if done < 0 && t.k == squashedView && openAt(rest) {
+				cv, ca, done = len(t.v), t.atLen(), i
 			}
 		}
 		n, out, same := next(rest, t.k, t.folded, &buf)
-		if t.at == nil && !same {
-			t.at = make([]span, len(t.v), cap(t.v)+len(text)-i)
-			for j := range t.at {
-				t.at[j] = span{j, j + 1}
-			}
-		}
-		t.v = append(t.v, out...)
-		if t.at != nil {
-			for range out {
-				t.at = append(t.at, span{i, i + n})
-			}
-		}
+		t.add(out, i, n, same, len(text))
 		i += n
 	}
 	if done < 0 {
 		cv, ca, done = len(t.v), t.atLen(), i
 	}
 	return cv, ca, done
+}
+
+// add appends the view bytes out of the rune of n bytes at text offset i, which are its own when same.
+func (t *track) add(out []byte, i, n int, same bool, size int) {
+	if t.at == nil && !same {
+		t.at = make([]span, len(t.v), cap(t.v)+size-i)
+		for j := range t.at {
+			t.at[j] = span{j, j + 1}
+		}
+	}
+	t.v = append(t.v, out...)
+	if t.at != nil {
+		for range out {
+			t.at = append(t.at, span{i, i + n})
+		}
+	}
+}
+
+// openAt is whether b starts a sequence that more bytes could still change.
+func openAt(b []byte) bool {
+	if !intro(b) {
+		return false
+	}
+	_, open := sequence(b)
+	return open
 }
 
 // atLen is the length of at, -1 while it is nil.
