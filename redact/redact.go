@@ -2,7 +2,8 @@
 // offset in a longer run, with invisible runes put between their characters, and split by spaces, line breaks or
 // control characters. Each match becomes Mark. A Set never logs or returns a value it holds.
 //
-// A terminal escape sequence (CSI, or OSC up to BEL or ST; at most 256 bytes of body) inside a value goes from the
+// A terminal escape sequence (CSI; ESC with intermediate bytes and a final one; OSC up to BEL or ST; DCS, SOS, PM and
+// APC up to ST; at most 256 bytes of body) inside a value goes from the
 // squashed view whole, and so do the combining marks put between its characters, nonspacing and enclosing (U+0336).
 // Each such removal can join two stretches of text that hold no value, as folding i with U+0130 and U+0131 does, and
 // the cost is one Mark: "resume" and "résumé" are one form, never a value missed.
@@ -397,40 +398,69 @@ func intro(b []byte) bool {
 
 // sequence is the length of the sequence at the start of b, which intro says starts one, and whether b ended before
 // the sequence did, so that more bytes could still change its length. A CSI is its parameter, intermediate and one
-// final byte; an OSC ends at BEL or at ESC and a backslash. A lone ESC is a sequence of 1. Cut short by the end of b
-// a CSI goes whole and an OSC loses only its introducer, which is what a stream's end means.
+// final byte. ESC with intermediate bytes (0x20 to 0x2f) ends at one final byte (0x30 to 0x7e). An OSC ends at BEL or at
+// ESC and a backslash (ST); a DCS, SOS, PM or APC (ESC P, X, ^, _) ends at ST alone, as a terminal reads it. A lone
+// ESC is a sequence of 1. An ESC in a string form that does not begin ST cancels it, as a terminal reads it, and the
+// string loses only its introducer, so the sequences inside it are read on their own. Cut short by the end of b a CSI and an intermediate form go whole and a string form loses
+// only its introducer, which is what a stream's end means.
 func sequence(b []byte) (n int, open bool) {
-	osc := false
+	str, bel := false, false // a string form, and whether BEL ends it
 	switch {
 	case b[0] == 0xc2:
-		osc = b[1] == 0x9d
+		str = b[1] == 0x9d
+		bel = str
 	case len(b) == 1:
 		return 1, true
-	case b[1] == '[' || b[1] == ']':
-		osc = b[1] == ']'
+	case b[1] == '[':
+	case b[1] == ']':
+		str, bel = true, true
+	case b[1] == 'P' || b[1] == 'X' || b[1] == '^' || b[1] == '_':
+		str = true
+	case b[1] >= 0x20 && b[1] <= 0x2f:
+		return intermediate(b)
 	default:
 		return 1, false
 	}
 	for j := 2; j < len(b) && j < 2+escCap; j++ {
 		switch c := b[j]; {
-		case osc && c == 0x07:
+		case bel && c == 0x07:
 			return j + 1, false
-		case osc && c == 0x1b && j+1 < len(b) && b[j+1] == '\\':
-			return j + 2, false
-		case !osc && c >= 0x40 && c <= 0x7e:
+		case str && c == 0x1b && j+1 < len(b):
+			if b[j+1] == '\\' {
+				return j + 2, false
+			}
+			return 2, false // an ESC that does not begin ST cancels a string, as a terminal reads it
+		case !str && c >= 0x40 && c <= 0x7e:
 			return j + 1, false
-		case !osc && (c < 0x20 || c > 0x3f):
+		case !str && (c < 0x20 || c > 0x3f):
 			return j, false
 		}
 	}
-	if osc && len(b) == 2+escCap && b[len(b)-1] == 0x1b {
+	if str && len(b) == 2+escCap && b[len(b)-1] == 0x1b {
 		return 2, true // the ESC examined last may begin the terminator
 	}
 	if len(b) >= 2+escCap {
 		return 2, false
 	}
-	if osc {
+	if str {
 		return 2, true
+	}
+	return len(b), true
+}
+
+// intermediate is sequence for ESC and an intermediate byte at b[1]: more intermediate bytes, then one final byte. A
+// byte outside both ends the sequence before it, and no final byte by the cap leaves only ESC and the first one.
+func intermediate(b []byte) (n int, open bool) {
+	for j := 2; j < len(b) && j < 2+escCap; j++ {
+		switch c := b[j]; {
+		case c >= 0x30 && c <= 0x7e:
+			return j + 1, false
+		case c < 0x20 || c > 0x2f:
+			return j, false
+		}
+	}
+	if len(b) >= 2+escCap {
+		return 2, false
 	}
 	return len(b), true
 }
