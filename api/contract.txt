@@ -55,4 +55,5 @@ runlog	TestTwentyEntriesOfAMebibyteOnOneRunAllReadBack	all	Twenty entries of 1 M
 runlog	TestTwoRunsAtOnceInOneProcessKeepOnlyTheirOwn	all	Two runs in one process keep only their own changes
 version	TestAStampLaysItsFieldsOverGosRecord	all	A stamp lays its non-empty fields over Go's record
 version	TestFromKeepsTheVersionAsGoRecordedIt	all	The version is kept as Go recorded it: a tag, a pseudo-version, +dirty or (devel)
+version	TestFromSaysADirtyBuildIsModifiedAndNothingElseChanges	all	From sets Modified from vcs.modified=true alone, a clean build's JSON has no modified key, and String is the same dirty or clean
 version	TestStringNeverPrintsAnEmptyVersionAndAlwaysNamesTheToolchain	all	String never prints an empty version and always names the toolchain
