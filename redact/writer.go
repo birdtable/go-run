@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"unicode/utf8"
@@ -36,14 +37,17 @@ func Unclosed() int64 { return unclosed.Load() }
 // Writer scrubs a stream with a Set and writes it on. It holds back the end of what it was given only while that end
 // could be the start of a value, and writes the rest at once. It is safe for concurrent use.
 type Writer struct {
-	mu     sync.Mutex
-	w      io.Writer
-	s      *Set
-	held   []byte
-	masked int  // the length of held's start that is inside a match whose Mark is already written
-	joined bool // what was written ends in a Mark that reaches held's start, so a match there joins it
-	err    error
-	closed *atomic.Bool // apart from the Writer, so the cleanup that reads it does not keep the Writer alive
+	mu      sync.Mutex
+	w       io.Writer
+	s       *Set
+	held    []byte
+	masked  int      // the length of held's start that is inside a match whose Mark is already written
+	joined  bool     // what was written ends in a Mark that reaches held's start, so a match there joins it
+	m       *matcher // the matcher the tracks were read for; a new one starts them again
+	tracks  [7]track // the views of held, kept as it grows
+	scanned int      // the view bytes searched so far, which a test reads to bound the work
+	err     error
+	closed  *atomic.Bool // apart from the Writer, so the cleanup that reads it does not keep the Writer alive
 }
 
 // NewWriter is a Writer that scrubs with s and writes to w. Close it: only Close writes the held end of the stream.
@@ -84,8 +88,11 @@ func (w *Writer) emit() error {
 	cut := len(buf) - partialRune(buf)
 	var spans []span
 	if m := w.s.load(); m != nil {
-		spans = m.spans(buf)
-		cut, _ = m.holdFrom(buf[:cut])
+		var stable int
+		spans, stable = w.scan(m, false)
+		cut, _ = w.hold(m, stable)
+	} else {
+		w.m = nil
 	}
 	spans = w.withMasked(spans)
 	masked := 0
@@ -110,7 +117,12 @@ func (w *Writer) emit() error {
 	if err := w.write(text); err != nil {
 		return err
 	}
-	w.held = append(w.held[:0], buf[cut:]...)
+	if cut > 0 {
+		for i := range w.tracks {
+			w.tracks[i].drop(cut)
+		}
+		w.held = append(w.held[:0], buf[cut:]...)
+	}
 	w.masked, w.joined = masked, joined
 	return nil
 }
@@ -182,8 +194,9 @@ func (w *Writer) Close() error {
 	buf := w.held
 	var spans []span
 	if m := w.s.load(); m != nil {
-		spans = m.spans(buf)
-		if at, n := m.holdFrom(buf); n >= closeMin {
+		var stable int
+		spans, stable = w.scan(m, true)
+		if at, n := w.hold(m, stable); n >= closeMin {
 			spans = merge(append(spans, span{at, len(buf)}))
 		}
 	}
@@ -192,31 +205,185 @@ func (w *Writer) Close() error {
 	return w.write(text)
 }
 
-// holdFrom is where in text the earliest end that is the start of a form, and not the whole of it, begins, as
-// text's squashed views see it, case-folded for the values and exact for their base64 forms, and the longest such
-// start's length in its view. With no such end it is len(text) and 0.
-func (m *matcher) holdFrom(text []byte) (at, n int) {
-	at = len(text)
-	for _, folded := range []bool{true, false} {
-		v, spans := view(text, squashedView, folded)
+// track is one view of the held text, kept as the text grows, so a Write reads only its new text and searches only
+// the end of the view. A Writer keeps the five a scrub searches: three case-folded and the raw and squashed views
+// exact, for base64.
+type track struct {
+	k      int
+	folded bool
+	v      []byte // the view of text[:done]
+	at     []span // v's bytes to the text's; nil while v is the text's own start
+	done   int    // the text bytes read into v for good
+	seen   int    // the length of v searched through
+	hits   []span // the matches in text[:done], merged, in text offsets
+}
+
+func newTracks() [7]track {
+	return [7]track{{k: rawView, folded: true}, {k: visibleView, folded: true}, {k: squashedView, folded: true},
+		{k: controlView, folded: true}, {k: rawView}, {k: squashedView}, {k: controlView}}
+}
+
+// read adds the text from done on to the view, as far as the view is the same however much text follows: it stops
+// before a rune cut by the end of the text, and, in the squashed view, goes past a sequence that more bytes could
+// still change only to search, and then takes it back. It returns the lengths of v and at, and the text offset, that
+// are final. final reads the end of a stream as it is.
+func (t *track) read(text []byte, final bool) (cv, ca, done int) {
+	var buf [utf8.UTFMax]byte
+	cv, done = 0, -1
+	i := t.done
+	for i < len(text) {
+		rest := text[i:]
+		if !final {
+			if rest[0] >= utf8.RuneSelf && !utf8.FullRune(rest) {
+				break
+			}
+			if done < 0 && t.k == squashedView && openAt(rest) {
+				cv, ca, done = len(t.v), t.atLen(), i
+			}
+		}
+		n, out, same := next(rest, t.k, t.folded, &buf)
+		t.add(out, i, n, same, len(text))
+		i += n
+	}
+	if done < 0 {
+		cv, ca, done = len(t.v), t.atLen(), i
+	}
+	return cv, ca, done
+}
+
+// add appends the view bytes out of the rune of n bytes at text offset i, which are its own when same.
+func (t *track) add(out []byte, i, n int, same bool, size int) {
+	if t.at == nil && !same {
+		t.at = make([]span, len(t.v), cap(t.v)+size-i)
+		for j := range t.at {
+			t.at[j] = span{j, j + 1}
+		}
+	}
+	t.v = append(t.v, out...)
+	if t.at != nil {
+		for range out {
+			t.at = append(t.at, span{i, i + n})
+		}
+	}
+}
+
+// openAt is whether b starts a sequence that more bytes could still change.
+func openAt(b []byte) bool {
+	if !intro(b) {
+		return false
+	}
+	_, open := sequence(b)
+	return open
+}
+
+// atLen is the length of at, -1 while it is nil.
+func (t *track) atLen() int {
+	if t.at == nil {
+		return -1
+	}
+	return len(t.at)
+}
+
+// scan reads text into the view and returns the spans of the matches of x in it. It searches only from reach bytes
+// before where the last scan ended: a match that began earlier was found then, and is kept.
+func (t *track) scan(x *index, text []byte, final bool, scanned *int) []span {
+	cv, ca, done := t.read(text, final)
+	s := max(0, t.seen-x.reach)
+	var at []span
+	if t.at != nil {
+		at = t.at[s:]
+	}
+	*scanned += len(t.v) - s
+	found := x.find(nil, t.v[s:], at)
+	if t.at == nil {
+		for i := range found {
+			found[i].start, found[i].end = found[i].start+s, found[i].end+s
+		}
+	}
+	t.v, t.seen, t.done = t.v[:cv], cv, done
+	if ca < 0 {
+		t.at = nil
+	} else {
+		t.at = t.at[:ca]
+	}
+	for _, f := range found {
+		if f.end <= done { // a match that runs into a sequence still open is read when it is decided, not before
+			t.hits = append(t.hits, f)
+		}
+	}
+	t.hits = merge(t.hits)
+	return t.hits
+}
+
+// drop forgets the text before cut, which was written. A cut past what was read starts the view again.
+func (t *track) drop(cut int) {
+	if cut > t.done {
+		*t = track{k: t.k, folded: t.folded}
+		return
+	}
+	j := cut
+	if t.at != nil {
+		j = sort.Search(len(t.at), func(i int) bool { return t.at[i].start >= cut })
+		t.at = t.at[j:]
+		for i := range t.at {
+			t.at[i] = span{t.at[i].start - cut, t.at[i].end - cut}
+		}
+	}
+	t.v, t.done, t.seen = t.v[j:], t.done-cut, t.seen-j
+	hits := t.hits[:0]
+	for _, h := range t.hits {
+		if h.end > cut {
+			hits = append(hits, span{max(h.start-cut, 0), h.end - cut})
+		}
+	}
+	t.hits = hits
+}
+
+// scan is every span of held text a form of m takes, and how far the views are final, as the least text offset they
+// are read to. A Set that changed since the last scan starts the views again.
+func (w *Writer) scan(m *matcher, final bool) (spans []span, stable int) {
+	if w.m != m {
+		w.m, w.tracks = m, newTracks()
+	}
+	stable = len(w.held)
+	for i := range w.tracks {
+		t := &w.tracks[i]
+		x := m.b64[t.k]
+		if t.folded {
+			x = m.folded[t.k]
+		}
+		spans = append(spans, t.scan(x, w.held, final, &w.scanned)...)
+		stable = min(stable, t.done)
+	}
+	return merge(spans), stable
+}
+
+// hold is where in the held text, up to stable, the earliest end that is the start of a form, and not the whole of
+// it, begins, as the views see it, and the longest such start's length in its view. The raw and visible views count too: a squashed
+// view reads an escape sequence whole, and may take a letter of a value that the text as written starts with. With no such end it is
+// stable and 0.
+func (w *Writer) hold(m *matcher, stable int) (at, n int) {
+	at = stable
+	for i := range w.tracks {
+		t := &w.tracks[i]
 		l := 0
 		for _, e := range m.entries {
-			if folded {
-				l = max(l, startAtEnd(v, e.folded[squashedView]))
+			if t.folded {
+				l = max(l, startAtEnd(t.v, e.folded[t.k]))
 				continue
 			}
 			for _, f := range e.b64 {
-				l = max(l, startAtEnd(v, f))
+				l = max(l, startAtEnd(t.v, f))
 			}
 		}
 		if l == 0 {
 			continue
 		}
 		n = max(n, l)
-		if spans == nil {
-			at = min(at, len(v)-l)
+		if t.at == nil {
+			at = min(at, len(t.v)-l)
 		} else {
-			at = min(at, spans[len(v)-l].start)
+			at = min(at, t.at[len(t.v)-l].start)
 		}
 	}
 	return at, n

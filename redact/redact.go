@@ -2,8 +2,10 @@
 // offset in a longer run, with invisible runes put between their characters, and split by spaces, line breaks or
 // control characters. Each match becomes Mark. A Set never logs or returns a value it holds.
 //
-// Two splits are not caught: a terminal escape sequence inside a value (the ESC goes from the squashed view, but
-// the rest of the sequence, such as "[1m", stays), and a combining mark put between its characters (U+0336).
+// A terminal escape sequence (CSI, or OSC up to BEL or ST; at most 256 bytes of body) inside a value goes from the
+// squashed view whole, and so do the combining marks put between its characters, nonspacing and enclosing (U+0336).
+// Each such removal can join two stretches of text that hold no value, as folding i with U+0130 and U+0131 does, and
+// the cost is one Mark: "resume" and "résumé" are one form, never a value missed.
 package redact
 
 import (
@@ -71,11 +73,15 @@ type matcher struct {
 	entries []*entry
 	folded  [views]*index // each value case-folded, in each view
 	b64     [views]*index // the base64 forms, exact; only the raw and squashed views are searched
+	ctl     bool          // some value's control form differs from its squashed form, so the control view is searched in any text
 }
 
 // newMatcher is the matcher of entries.
 func newMatcher(entries []*entry) *matcher {
 	m := &matcher{entries: entries}
+	for _, e := range entries {
+		m.ctl = m.ctl || !bytes.Equal(e.folded[controlView], e.folded[squashedView])
+	}
 	for k := range views {
 		var folded, b64 [][]byte
 		for _, e := range entries {
@@ -94,6 +100,7 @@ const keyLen = 8
 // index finds many forms in one pass over a view: each position's next keyLen bytes are tested against a filter of
 // 65536 bits, and only where the filter holds are they looked up and the forms they start compared whole.
 type index struct {
+	reach  int // the longest form less one: a match not yet whole at a view's end began that far back at most
 	filter [1 << 16 / 64]uint64
 	forms  map[uint64][][]byte // by their first keyLen bytes
 	short  [][]byte            // forms under keyLen bytes, searched one by one; none in practice
@@ -103,6 +110,7 @@ type index struct {
 func newIndex(forms [][]byte) *index {
 	x := &index{forms: map[uint64][][]byte{}}
 	for _, f := range forms {
+		x.reach = max(x.reach, len(f)-1)
 		if len(f) < keyLen {
 			if !slices.ContainsFunc(x.short, func(g []byte) bool { return bytes.Equal(f, g) }) {
 				x.short = append(x.short, f)
@@ -166,6 +174,7 @@ const (
 	rawView = iota
 	visibleView
 	squashedView
+	controlView // the squashed view as it was before sequences: whitespace and controls go one by one, none read whole
 	views
 )
 
@@ -245,9 +254,12 @@ func newEntry(v []byte) *entry {
 
 // invisibles are the runes the visible and squashed views take out: format characters (zero-width space and
 // joiners, the word joiner, the BOM, the bidi controls, the soft hyphen), the variation selectors, the other
-// default-ignorable code points (the Hangul fillers among them) and the braille blank.
+// default-ignorable code points (the Hangul fillers among them), the braille blank, and the nonspacing and enclosing
+// marks (a combining U+0336 between two letters). Spacing marks stay: they show as glyphs.
 var invisibles = []*unicode.RangeTable{ //nolint:gochecknoglobals // a fixed table, read only
 	unicode.Cf,
+	unicode.Mn,
+	unicode.Me,
 	unicode.Variation_Selector,
 	unicode.Other_Default_Ignorable_Code_Point,
 	{R16: []unicode.Range16{{Lo: 0x2800, Hi: 0x2800, Stride: 1}, {Lo: 0x3164, Hi: 0x3164, Stride: 1}}},
@@ -259,7 +271,7 @@ func removed(r rune, k int) bool {
 	switch k {
 	case visibleView:
 		return unicode.IsOneOf(invisibles, r)
-	case squashedView:
+	case squashedView, controlView:
 		return unicode.IsOneOf(invisibles, r) || unicode.IsSpace(r) || unicode.IsControl(r)
 	}
 	return false
@@ -340,9 +352,13 @@ func view(text []byte, k int, folded bool) (v []byte, at []span) {
 // when it takes the rune out, the folded rune in buf when it folds), and whether that is b[:n] as it is. A byte that
 // is not UTF-8 is its own rune, kept as it is.
 func next(b []byte, k int, folded bool, buf *[utf8.UTFMax]byte) (n int, out []byte, same bool) {
+	if k == squashedView && intro(b) { // a terminal escape sequence goes whole, as a terminal reads it
+		n, _ = sequence(b)
+		return n, nil, false
+	}
 	if c := b[0]; c < utf8.RuneSelf { // ASCII has no invisible rune, and folds by itself
 		switch {
-		case k == squashedView && (c <= ' ' || c == 0x7f):
+		case (k == squashedView || k == controlView) && (c <= ' ' || c == 0x7f):
 			return 1, nil, false
 		case folded && 'a' <= c && c <= 'z':
 			buf[0] = c - 'a' + 'A'
@@ -365,6 +381,60 @@ func next(b []byte, k int, folded bool, buf *[utf8.UTFMax]byte) (n int, out []by
 	return n, b[:n], true
 }
 
+// hasIntro is whether text holds a byte that could start an escape sequence.
+func hasIntro(text []byte) bool {
+	return bytes.IndexByte(text, 0x1b) >= 0 || bytes.Contains(text, []byte("\xc2\x9b")) || bytes.Contains(text, []byte("\xc2\x9d"))
+}
+
+// escCap is the most bytes of an escape sequence's body that are read: a sequence with no end by then is taken to be
+// no sequence, and only its introducer goes, so a stray one never swallows the text after it.
+const escCap = 256
+
+// intro is whether b starts a terminal escape sequence: ESC, or the one-rune C1 forms U+009B (CSI) and U+009D (OSC).
+func intro(b []byte) bool {
+	return b[0] == 0x1b || b[0] == 0xc2 && len(b) > 1 && (b[1] == 0x9b || b[1] == 0x9d)
+}
+
+// sequence is the length of the sequence at the start of b, which intro says starts one, and whether b ended before
+// the sequence did, so that more bytes could still change its length. A CSI is its parameter, intermediate and one
+// final byte; an OSC ends at BEL or at ESC and a backslash. A lone ESC is a sequence of 1. Cut short by the end of b
+// a CSI goes whole and an OSC loses only its introducer, which is what a stream's end means.
+func sequence(b []byte) (n int, open bool) {
+	osc := false
+	switch {
+	case b[0] == 0xc2:
+		osc = b[1] == 0x9d
+	case len(b) == 1:
+		return 1, true
+	case b[1] == '[' || b[1] == ']':
+		osc = b[1] == ']'
+	default:
+		return 1, false
+	}
+	for j := 2; j < len(b) && j < 2+escCap; j++ {
+		switch c := b[j]; {
+		case osc && c == 0x07:
+			return j + 1, false
+		case osc && c == 0x1b && j+1 < len(b) && b[j+1] == '\\':
+			return j + 2, false
+		case !osc && c >= 0x40 && c <= 0x7e:
+			return j + 1, false
+		case !osc && (c < 0x20 || c > 0x3f):
+			return j, false
+		}
+	}
+	if osc && len(b) == 2+escCap && b[len(b)-1] == 0x1b {
+		return 2, true // the ESC examined last may begin the terminator
+	}
+	if len(b) >= 2+escCap {
+		return 2, false
+	}
+	if osc {
+		return 2, true
+	}
+	return len(b), true
+}
+
 // viewFrom is a view's start when the text's first change is at i: the bytes before it, each its own span. A view
 // is never longer than its text, since folding takes no rune to a longer one, so neither slice grows again.
 func viewFrom(text []byte, i int) (v []byte, at []span) {
@@ -383,11 +453,18 @@ type span struct{ start, end int }
 // is matched case-folded in each view, and its base64 forms exactly in the text and in the squashed view.
 func (m *matcher) spans(text []byte) []span {
 	var all []span
+	seq := m.ctl || hasIntro(text)
 	for k := range views {
+		if k == controlView && !seq {
+			continue // with no introducer in the text and in no value it is the squashed view
+		}
 		v, at := view(text, k, true)
 		all = m.folded[k].find(all, v, at)
 	}
-	for _, k := range []int{rawView, squashedView} {
+	for _, k := range []int{rawView, squashedView, controlView} {
+		if k == controlView && !seq {
+			continue
+		}
 		v, at := view(text, k, false)
 		all = m.b64[k].find(all, v, at)
 	}
