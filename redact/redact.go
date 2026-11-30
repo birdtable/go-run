@@ -400,7 +400,8 @@ func intro(b []byte) bool {
 // the sequence did, so that more bytes could still change its length. A CSI is its parameter, intermediate and one
 // final byte. ESC with intermediate bytes (0x20 to 0x2f) ends at one final byte (0x30 to 0x7e). An OSC ends at BEL or at
 // ESC and a backslash (ST); a DCS, SOS, PM or APC (ESC P, X, ^, _) ends at ST alone, as a terminal reads it. A lone
-// ESC is a sequence of 1. Cut short by the end of b a CSI and an intermediate form go whole and a string form loses
+// ESC is a sequence of 1. An ESC in a string form that does not begin ST cancels it, as a terminal reads it, and the
+// string loses only its introducer, so the sequences inside it are read on their own. Cut short by the end of b a CSI and an intermediate form go whole and a string form loses
 // only its introducer, which is what a stream's end means.
 func sequence(b []byte) (n int, open bool) {
 	str, bel := false, false // a string form, and whether BEL ends it
@@ -424,8 +425,11 @@ func sequence(b []byte) (n int, open bool) {
 		switch c := b[j]; {
 		case bel && c == 0x07:
 			return j + 1, false
-		case str && c == 0x1b && j+1 < len(b) && b[j+1] == '\\':
-			return j + 2, false
+		case str && c == 0x1b && j+1 < len(b):
+			if b[j+1] == '\\' {
+				return j + 2, false
+			}
+			return 2, false // an ESC that does not begin ST cancels a string, as a terminal reads it
 		case !str && c >= 0x40 && c <= 0x7e:
 			return j + 1, false
 		case !str && (c < 0x20 || c > 0x3f):

@@ -357,3 +357,47 @@ func TestAnUnendedStringFormOrIntermediateRunLosesOnlyItsIntroducer(t *testing.T
 		}
 	}
 }
+
+// A string form or OSC that meets an ESC which does not begin ST is cancelled, as a terminal reads it, and loses only
+// its introducer: the escape sequences inside it, such as the CSIs tmux's passthrough doubles its ESCs for, are read
+// as sequences, so a value split by them is whole. In one scrub and in a Writer at every split.
+//
+// What it costs when this fails: a value in a DCS, APC or OSC body, split by a CSI, goes through in the clear.
+func TestAValueInAStringFormBodySplitByASequenceIsFound(t *testing.T) {
+	t.Parallel()
+	s := set(t, planted)
+	for _, text := range []string{
+		"<\x1bPQv7-t\x1b[0mr0ut.k3y\x1b\\>",
+		"<\x1bPtmux;\x1b\x1b[1mQv7-t\x1b\x1b[0mr0ut.k3y\x1b\\>",
+		"<\x1b_Qv7-t\x1b[1mr0ut.k3y\x1b\\>",
+		"<\x1b]0;Qv7-t\x1b[0mr0ut.k3y\x1b\\>",
+	} {
+		if got := s.String(text); strings.Contains(got, "r0ut") || strings.Contains(got, "k3y") {
+			t.Errorf("%q: a scrub wrote %q", text, got)
+		}
+		want := s.String(text + "~~~~~~~~~~")
+		for i := 1; i < len(text); i++ {
+			if got := stream(t, s, text[:i], text[i:], "~~~~~~~~~~"); got != want {
+				t.Errorf("%q split at %d: the Writer wrote %q, one scrub %q", text, i, got, want)
+			}
+		}
+	}
+}
+
+// An intermediate run with no final byte by the cap is an ESC and its first byte, and a byte outside the range ends
+// it before that byte.
+//
+// What it costs when this fails: a stray ESC and an intermediate swallow up to 256 bytes of the text after them.
+func TestAnIntermediateRunWithNoFinalByteIsCutAtTheCap(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]int{
+		"\x1b(" + strings.Repeat("!", 300): 2,
+		"\x1b(" + strings.Repeat("!", 254): 256,
+		"\x1b(B":                           3,
+		"\x1b(!\x01B":                      3,
+	} {
+		if n, _ := sequence([]byte(in)); n != want {
+			t.Errorf("%d bytes: sequence is %d, want %d", len(in), n, want)
+		}
+	}
+}
