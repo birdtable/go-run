@@ -132,6 +132,8 @@ func FuzzScrub(f *testing.F) {
 	// it against the text could keep a "0" from inside the value. Only a form in the output is checked for a leak.
 	f.Add("00000100", []byte("0"), []byte("000000"), uint8(0), []byte("0"))
 	f.Add("******00", []byte("****"), []byte("00"), uint8('X'), []byte("0"))
+	f.Add(planted, []byte("\x1b(B"), []byte("\x1bPx\x1b\\"), uint8(13), []byte{2, 7})
+	f.Add(planted, []byte("\x1b_a\x07"), []byte("\x1b#8"), uint8(4), []byte{1, 1})
 	// "0000000" + "0000000*" + "00000000" through a Writer is "0000000***0***": the "0" is the text after the value,
 	// and Close marks the rest of it, a start of the value. A Mark ending inside the value would read that "0" as
 	// the value's, so no reading's Mark ends inside a match.

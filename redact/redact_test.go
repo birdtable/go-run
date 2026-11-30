@@ -255,13 +255,15 @@ func TestOverlappingAndNestedMatchesAreOneMark(t *testing.T) {
 func TestAddRefusesWhatCannotBeScrubbedSafely(t *testing.T) {
 	t.Parallel()
 	for v, want := range map[string]error{
-		"":                ErrInvalid,
-		"bad\xffutf8xyz":  ErrInvalid,
-		"seven77":         ErrTooShort,
-		"a b c d e f g":   ErrTooShort,
-		"abc\u200bdefg":   ErrTooShort,
-		"eight888":        nil,
-		"a b c d e f g h": nil,
+		"":                    ErrInvalid,
+		"bad\xffutf8xyz":      ErrInvalid,
+		"seven77":             ErrTooShort,
+		"a b c d e f g":       ErrTooShort,
+		"abc\u200bdefg":       ErrTooShort,
+		"seven\x1b(B7":        ErrTooShort, // ESC ( B goes whole, so 6 bytes are left
+		"seven\x1bPxy\x1b\\7": ErrTooShort,
+		"eight888":            nil,
+		"a b c d e f g h":     nil,
 	} {
 		err := (&Set{}).Add(v)
 		if !errors.Is(err, want) {

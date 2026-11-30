@@ -296,3 +296,64 @@ func TestAnOSCOfTheLongestBodyEndedByAnSTSplitInTwoIsOneSequence(t *testing.T) {
 		t.Errorf("a scrub wrote %q", got)
 	}
 }
+
+// ESC with an intermediate byte (ESC ( B, which tput sgr0 writes on an xterm) and the string forms DCS, SOS, PM and APC
+// between a value's characters go whole, so they no longer split it, in one scrub and in a Writer at every split of
+// the text into two writes. BEL ends an OSC alone: in a DCS it is a byte of the body.
+//
+// What it costs when this fails: a secret in styled terminal output goes through whole in the clear.
+func TestAnEscapeWithIntermediatesAndTheStringFormsCutNoValue(t *testing.T) {
+	t.Parallel()
+	s := set(t, planted)
+	for _, cut := range []string{
+		"\x1b(B", "\x1b(B\x1b[m", "\x1b#8", "\x1b(0\x1b)B",
+		"\x1bPq#0;2;0;0;0\x1b\\", "\x1bXnote\x1b\\", "\x1b^privacy\x1b\\", "\x1b_app\x1b\\",
+		"\x1bPa\x07b\x1b\\", // BEL is a byte of the body
+	} {
+		text := "<Qv7-t" + cut + "r0ut.k3y> end"
+		if got := s.String(text); strings.Contains(got, "r0ut") || strings.Contains(got, "k3y") || !strings.HasSuffix(got, Mark+"> end") {
+			t.Errorf("%q: a scrub wrote %q", text, got)
+		}
+		want := s.String(text + "~~~~~~~~~~")
+		for i := 1; i < len(text); i++ {
+			if got := stream(t, s, text[:i], text[i:], "~~~~~~~~~~"); got != want {
+				t.Errorf("%q split at %d: the Writer wrote %q, one scrub %q", text, i, got, want)
+			}
+		}
+	}
+}
+
+// A string form ended by BEL alone is not ended: only ST ends a DCS, SOS, PM or APC, so a stray BEL widens nothing.
+// One with no ST by the cap, or an intermediate run with no final byte, loses its first bytes only and the text after
+// it is read, as an OSC is. A value that starts with the letter after ESC is still found, by the control view.
+//
+// What it costs when this fails: a stray ESC P swallows the text after it, or a value after ESC and its first letter
+// is missed.
+func TestAnUnendedStringFormOrIntermediateRunLosesOnlyItsIntroducer(t *testing.T) {
+	t.Parallel()
+	s := set(t, planted)
+	long := strings.Repeat("x", 300)
+	for _, text := range []string{
+		"\x1bP" + long + " Qv7-tr0ut.k3y",
+		"\x1b_" + long + " Qv7-tr0ut.k3y",
+		"\x1b(" + long + " Qv7-tr0ut.k3y",
+		"\x1b( Qv7-tr0ut.k3y",
+		"\x1bPQv7-tr0ut.k3y",
+	} {
+		if got := s.String(text); strings.Contains(got, "r0ut") || !strings.Contains(got, Mark) {
+			t.Errorf("%q: a scrub wrote %q", text[:4], got[:min(len(got), 12)])
+		}
+	}
+	if got := s.String("<Qv7-t\x1bPx\x07r0ut.k3y>"); !strings.Contains(got, "r0ut") {
+		t.Errorf("a BEL ended a DCS: %q", got)
+	}
+	body := strings.Repeat("x", 255)
+	for _, parts := range [][]string{
+		{"<Qv7-t\x1bP" + body + "\x1b", "\\r0ut.k3y>", "~~~~~~~~~~"},
+		{"<Qv7-t\x1bP" + body[:100], body[100:] + "\x1b", "\\r0ut.k3y>", "~~~~~~~~~~"},
+	} {
+		if got, want := stream(t, s, parts...), s.String(strings.Join(parts, "")); got != want || strings.Contains(got, "r0ut") {
+			t.Errorf("%d bytes: the Writer wrote %q, one scrub %q", len(parts[0]), got, want)
+		}
+	}
+}

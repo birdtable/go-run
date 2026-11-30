@@ -1,0 +1,3 @@
+kind: Changed
+body: redact reads `ESC` with intermediate bytes and a final byte (`ESC ( B`, which `tput sgr0` writes on an xterm) and the string forms DCS, SOS, PM and APC, up to ST, as whole escape sequences, with the 256-byte cap of an OSC, so they no longer split a value in a scrub or in a Writer; BEL ends an OSC alone. The one-rune C1 forms of these are not read. `Set.Add` measures the 8-byte minimum on the squashed form, which now loses these sequences with their bodies, so it refuses with `ErrTooShort` a value that holds `ESC ( B` or a DCS and is under 8 bytes without it, which the version before took.
+time: 2026-11-30T16:00:00.000000+00:00
