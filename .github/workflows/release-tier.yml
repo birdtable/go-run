@@ -1,0 +1,54 @@
+# Runs the release tier (task release) once on each of GitHub's hosted runners: Linux, Windows and macOS.
+# It is dispatched by hand, with the sha to prove, and the lander reads the run once; its run id is the
+# Release tier item. It publishes nothing and holds no secret, and its token reads the
+# repository's contents alone.
+name: release-tier
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: the commit to run the release tier at
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    # A hosted runner has no time budget: its job is held by this timeout (budgets.yaml), above the
+    # members' own timeouts, which run together and add up to no more than 11 minutes.
+    timeout-minutes: 20
+    env:
+      GOPROXY: https://proxy.golang.org
+      SHA: ${{ inputs.sha }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The whole history and the tags: the secrets scan reads the history, and the api gate reads the last tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # task is pinned in tools/task.mod, as the Taskfile's own default task runs it.
+      - name: task release
+        run: |
+          start=$(date +%s)
+          status=0
+          go tool -modfile=tools/task.mod task release || status=$?
+          line="release tier on ${{ matrix.os }} at $SHA: $(( $(date +%s) - start )) s, exit $status"
+          echo "$line"
+          echo "$line" >> "$GITHUB_STEP_SUMMARY"
+          exit $status
