@@ -73,11 +73,15 @@ type matcher struct {
 	entries []*entry
 	folded  [views]*index // each value case-folded, in each view
 	b64     [views]*index // the base64 forms, exact; only the raw and squashed views are searched
+	ctl     bool          // some value's control form differs from its squashed form, so the control view is searched in any text
 }
 
 // newMatcher is the matcher of entries.
 func newMatcher(entries []*entry) *matcher {
 	m := &matcher{entries: entries}
+	for _, e := range entries {
+		m.ctl = m.ctl || !bytes.Equal(e.folded[controlView], e.folded[squashedView])
+	}
 	for k := range views {
 		var folded, b64 [][]byte
 		for _, e := range entries {
@@ -419,6 +423,9 @@ func sequence(b []byte) (n int, open bool) {
 			return j, false
 		}
 	}
+	if osc && len(b) == 2+escCap && b[len(b)-1] == 0x1b {
+		return 2, true // the ESC examined last may begin the terminator
+	}
 	if len(b) >= 2+escCap {
 		return 2, false
 	}
@@ -446,10 +453,10 @@ type span struct{ start, end int }
 // is matched case-folded in each view, and its base64 forms exactly in the text and in the squashed view.
 func (m *matcher) spans(text []byte) []span {
 	var all []span
-	seq := hasIntro(text)
+	seq := m.ctl || hasIntro(text)
 	for k := range views {
 		if k == controlView && !seq {
-			continue // with no sequence in the text it is the squashed view
+			continue // with no introducer in the text and in no value it is the squashed view
 		}
 		v, at := view(text, k, true)
 		all = m.folded[k].find(all, v, at)

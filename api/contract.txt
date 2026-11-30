@@ -5,6 +5,7 @@ redact	TestAFullSetRefusesAndARefusedAddNeverGrowsIt	all	Add past a Set's cap is
 redact	TestANonASCIIValueIsTakenOutInAnyCase	all	A value of non-ASCII letters is taken out in upper, lower and mixed case, by simple Unicode case folding
 redact	TestARuneSplitAcrossWritesIsHeldWhole	all	A rune split across Writes is held whole, so a split invisible rune still comes out of the view
 redact	TestASetNeverPrintsOrEncodesItsValues	all	A Set prints as its type alone with every fmt verb, and encoding it as JSON or text is an error
+redact	TestAValueHoldingAnIntroducerIsFoundInTextWithNone	all	A value that holds an escape introducer is found in text that has none, by a scrub and by a Writer
 redact	TestAValueIsTakenOutOfALongerBase64RunAtEachAlignment	all	A value is taken out of a longer base64 run at each alignment in both alphabets, leaving at most one partial character at each edge
 redact	TestAValueSplitAcrossWritesAtEveryBoundaryIsCaught	all	A value split across two Writes at any byte is caught, and the text around it comes out whole
 redact	TestAValueStartingWithAnEscapeSequencesLastLetterIsHeld	all	A value that starts with the letter an escape sequence ends in is held across writes, so it is caught split there
@@ -14,6 +15,7 @@ redact	TestAWriterThatKeepsItsViewsWritesWhatOneThatReadAgainWrote	all	A Writer 
 redact	TestAddAndScrubRunTogether	all	A value added while other goroutines scrub is caught from the call after its Add returns
 redact	TestAddRefusesWhatCannotBeScrubbedSafely	all	Add refuses an empty value, one not UTF-8 and one under MinLen bytes once squashed, with an error that holds nothing of it
 redact	TestAnEscapeSequenceOrACombiningMarkBetweenCharactersIsTakenOut	all	A CSI, an OSC ended by BEL or ST, the C1 forms and a combining mark between a value's characters are taken out, and an unended or overlong sequence loses only its introducer
+redact	TestAnOSCOfTheLongestBodyEndedByAnSTSplitInTwoIsOneSequence	all	An OSC of the longest body ended by ST split between its two bytes is one sequence to a Writer, as to a scrub
 redact	TestCloseMarksAHeldStartOfFourBytesOrMore	all	Close writes a held start of a value of 4 or more bytes as Mark, and one of 1 to 3 bytes as it is
 redact	TestEachClassOfInvisibleAndControlIsTakenOut	all	Each class of invisible rune (Cf, variation selectors, other default-ignorables, U+2800, U+3164) and each control is taken out from between a value's characters
 redact	TestEachFormOfAValueIsTakenOut	all	A registered value is taken out as written, in any letter case, as each whole base64 encoding, with invisible runes, whitespace or controls between its characters, and the text around it is kept

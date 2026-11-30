@@ -252,3 +252,47 @@ func TestAControlInsideAValueIsTakenOutWhateverSequenceItCouldStart(t *testing.T
 		}
 	}
 }
+
+// A value that holds an introducer itself is searched in text that holds none: its control form, with only the control
+// out, differs from its squashed form, with the whole sequence out, and the text has the form with the control dropped.
+//
+// What it costs when this fails: a value that holds ESC and a bracket, which every earlier version marked in text
+// that lacks the escape byte, is written in the clear, and a Writer and a scrub disagree about it.
+func TestAValueHoldingAnIntroducerIsFoundInTextWithNone(t *testing.T) {
+	t.Parallel()
+	for value, text := range map[string]string{
+		"Qv7-t\x1b[r0ut.k3y":     "<Qv7-t[r0ut.k3y>",
+		"Qv7-t\x1b[1mr0ut.k3y":   "<Qv7-t[1mr0ut.k3y>",
+		"Qv7-\x1b]0;t\ar0ut.k3y": "<Qv7-]0;tr0ut.k3y>",
+	} {
+		s := set(t, value)
+		if got := s.String(text); strings.Contains(got, "r0ut") {
+			t.Errorf("%q in %q: a scrub wrote %q", value, text, got)
+		}
+		if got := stream(t, s, text[:5], text[5:], "~~~~~~~~~~"); got != s.String(text+"~~~~~~~~~~") {
+			t.Errorf("%q in %q: a Writer wrote %q", value, text, got)
+		}
+	}
+}
+
+// An OSC whose body is the longest read, 255 bytes, and whose terminator is ST, split between its two bytes, is still
+// one OSC: a Writer reads it as the whole text does.
+//
+// What it costs when this fails: a value cut by such an OSC is written in the clear by a Writer and marked by a scrub.
+func TestAnOSCOfTheLongestBodyEndedByAnSTSplitInTwoIsOneSequence(t *testing.T) {
+	t.Parallel()
+	s := set(t, planted)
+	body := strings.Repeat("x", 255)
+	for _, parts := range [][]string{
+		{"<Qv7-t\x1b]" + body + "\x1b", "\\r0ut.k3y>", "~~~~~~~~~~"},
+		{"<Qv7-t\x1b]" + body[:100], body[100:] + "\x1b", "\\r0ut.k3y>", "~~~~~~~~~~"},
+		{"<Qv7-t\x1b]" + body[:254] + "\x1b", "\\r0ut.k3y>", "~~~~~~~~~~"},
+	} {
+		if got, want := stream(t, s, parts...), s.String(strings.Join(parts, "")); got != want {
+			t.Errorf("%d bytes: the Writer wrote %q, one scrub %q", len(parts[0]), got, want)
+		}
+	}
+	if got := s.String("<Qv7-t\x1b]" + body + "\x1b\\r0ut.k3y>"); strings.Contains(got, "r0ut") {
+		t.Errorf("a scrub wrote %q", got)
+	}
+}
