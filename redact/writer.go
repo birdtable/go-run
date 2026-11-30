@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"runtime"
-	"slices"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -307,16 +306,13 @@ func (t *track) scan(x *index, text []byte, final bool, scanned *int) []span {
 	} else {
 		t.at = t.at[:ca]
 	}
-	var open []span
 	for _, f := range found {
-		if f.end <= done {
+		if f.end <= done { // a match that runs into a sequence still open is read when it is decided, not before
 			t.hits = append(t.hits, f)
-		} else {
-			open = append(open, f)
 		}
 	}
 	t.hits = merge(t.hits)
-	return append(slices.Clip(t.hits), open...)
+	return t.hits
 }
 
 // drop forgets the text before cut, which was written. A cut past what was read starts the view again.

@@ -204,3 +204,25 @@ func TestAValueStartingWithAnEscapeSequencesLastLetterIsHeld(t *testing.T) {
 		}
 	}
 }
+
+// A value cut by an OSC that ends only in a later write is not one in the whole text, where the OSC's payload is
+// dropped whole, and a Writer writes what one scrub of the whole text does, as the OSC's payload shows it.
+//
+// What it costs when this fails: a Writer marks text a scrub of the same bytes leaves, or the other way round, by
+// where its writes happen to end.
+func TestAWriterAgreesWithOneScrubWhenAnOSCEndsInALaterWrite(t *testing.T) {
+	t.Parallel()
+	s := set(t, "abcdefgh")
+	for _, parts := range [][]string{
+		{"abcd", "\x1b]", "efgh", "\x07"},
+		{"abcd", "\x1b]", "efgh"},
+		{"abcd\x1b]e", "fgh\x07"},
+		{"abcd", "\x1b]0;", "efgh", "\x1b", "\\", "x"},
+		{"abcd\x1b]efgh\x07"},
+	} {
+		parts = append(parts, "~~~~~~~~~~") // so that no start of the value is held when the stream closes, which Close marks
+		if got, want := stream(t, s, parts...), s.String(strings.Join(parts, "")); got != want {
+			t.Errorf("%q: the Writer wrote %q, one scrub %q", parts, got, want)
+		}
+	}
+}

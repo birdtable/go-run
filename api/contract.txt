@@ -7,6 +7,7 @@ redact	TestASetNeverPrintsOrEncodesItsValues	all	A Set prints as its type alone 
 redact	TestAValueIsTakenOutOfALongerBase64RunAtEachAlignment	all	A value is taken out of a longer base64 run at each alignment in both alphabets, leaving at most one partial character at each edge
 redact	TestAValueSplitAcrossWritesAtEveryBoundaryIsCaught	all	A value split across two Writes at any byte is caught, and the text around it comes out whole
 redact	TestAValueStartingWithAnEscapeSequencesLastLetterIsHeld	all	A value that starts with the letter an escape sequence ends in is held across writes, so it is caught split there
+redact	TestAWriterAgreesWithOneScrubWhenAnOSCEndsInALaterWrite	all	A Writer writes what one scrub of the whole text does when an OSC that splits a value ends only in a later write
 redact	TestAWriterNeverClosedIsCounted	all	A Writer collected without Close is counted by Unclosed, and its held end is never written
 redact	TestAWriterThatKeepsItsViewsWritesWhatOneThatReadAgainWrote	all	A Writer that keeps its views writes what the one that read the held text again on every Write wrote, for any split of the writes
 redact	TestAddAndScrubRunTogether	all	A value added while other goroutines scrub is caught from the call after its Add returns
