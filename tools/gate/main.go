@@ -290,6 +290,23 @@ func sizeStep(ctx context.Context, args []string, stdout, stderr io.Writer) erro
 	return nil
 }
 
+// budgetRow names the budgets.yaml row that holds a tier on a host, or "" where none applies. A hosted runner
+// (GITHUB_ACTIONS set) has no budget on any system, and that is read first, before the named host's row: a
+// hosted macOS runner is Darwin-arm64 too. The named host's rows and the release sessions' row are as they were.
+func budgetRow(tier, host, namedHost string, hosted bool) string {
+	switch {
+	case hosted:
+		return ""
+	case host == namedHost:
+		return tier + "-budget"
+	case tier == "release":
+		if host == "Linux-x86_64" || (strings.HasSuffix(host, "-x86_64") && (strings.HasPrefix(host, "MINGW64_NT-") || strings.HasPrefix(host, "MSYS_NT-"))) {
+			return "release-budget-session"
+		}
+	}
+	return ""
+}
+
 // budgetStep holds a tier's elapsed seconds to its budget in budgets.yaml, by hatch (hatch holds no
 // policy, so the values are named here). Arguments: the tier, the start in seconds, and the 1-minute load before
 // it, which is empty where the host gives none.
@@ -310,21 +327,18 @@ func budgetStep(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	}
 	hostOut, _ := cmd(ctx, "", nil, "uname", "-sm").Output()
 	host := strings.Join(strings.Fields(string(hostOut)), "-")
-	row := ""
-	switch {
-	case host == keys["host"]:
-		row = tier + "-budget"
-	case tier == "release" && os.Getenv("GITHUB_ACTIONS") == "":
-		if host == "Linux-x86_64" || (strings.HasSuffix(host, "-x86_64") && (strings.HasPrefix(host, "MINGW64_NT-") || strings.HasPrefix(host, "MSYS_NT-"))) {
-			row = "release-budget-session"
-		}
-	}
+	hosted := os.Getenv("GITHUB_ACTIONS") != ""
+	row := budgetRow(tier, host, keys["host"], hosted)
 	if row == "" {
 		var s int64
 		if _, err := fmt.Sscanf(start, "%d", &s); err != nil {
 			return fmt.Errorf("start %q: %w", start, err)
 		}
-		fmt.Fprintf(stdout, "%s took %ds; no budget for this kind of host (%s), so none applies\n", tier, nowUnix()-s, host)
+		why := "no budget for this kind of host (" + host + "), so none applies"
+		if hosted {
+			why = "no budget on a hosted runner (GITHUB_ACTIONS is set), whose job's timeout holds it"
+		}
+		fmt.Fprintf(stdout, "%s took %ds; %s\n", tier, nowUnix()-s, why)
 		return nil
 	}
 	a := []string{"tool", "-modfile=tools/hatch.mod", "hatch", "budget", "--budgets", "budgets.yaml",
