@@ -63,7 +63,7 @@ type Log struct {
 	Root *os.Root
 	// Redact, when set, takes its values out of every line before it is written: each string and number of the line,
 	// keys included, is scrubbed on its own, so a value split across two strings or two writes is not caught. A
-	// scrubbed line is never longer. Read does not scrub: the file holds what was written. A line is refused, and
+	// scrubbed line is never longer. Read does not scrub: the file holds what was written, and Log.Lines scrubs the lines it gives for compaction. A line is refused, and
 	// nothing written, when two keys of one object scrub to the same text, such as two case copies of a value, or a
 	// value and a literal Mark: the encoder takes them as a duplicate name.
 	Redact *redact.Set

@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/birdtable/go-run/redact"
 )
 
 // bigLog writes a log of about size bytes: runs of a record line, two changes of it and an entry line, as a
@@ -77,4 +79,30 @@ func BenchmarkReadTwoMB(b *testing.B) {
 			}
 		}
 	})
+}
+
+// BenchmarkLinesRedact is Log.Lines of a 2 MB log with 100 values in the Set and none in the log, beside the same with
+// no Redact: the cost of scrubbing every kept line at compaction.
+func BenchmarkLinesRedact(b *testing.B) {
+	l, _ := bigLog(b, 2<<20)
+	runs, err := l.Read(b.Context())
+	if err != nil {
+		b.Fatal(err)
+	}
+	s := redact.NewSet(0)
+	for i := range 100 {
+		if err := s.Add(fmt.Sprintf("secret-value-number-%04d", i)); err != nil {
+			b.Fatal(err)
+		}
+	}
+	for name, set := range map[string]*redact.Set{"NoRedact": nil, "Redact100Values": s} {
+		l.Redact = set
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				if _, _, err := l.Lines(runs, nil); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
 }

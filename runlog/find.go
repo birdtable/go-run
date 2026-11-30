@@ -45,20 +45,35 @@ func (l Log) Find(ctx context.Context, idPrefix string) (Record, error) {
 // refused, so the caller can remove their kept copies. It writes nothing and takes no lock: the
 // caller replaces the log with the lines, under its own lock.
 func Lines(runs []Record, keep func(Record) bool) (lines []byte, dropped []Record, err error) {
+	return Log{}.Lines(runs, keep)
+}
+
+// Lines is the function Lines with each kept line scrubbed by Redact as a write scrubs it, the record lines and the
+// entry lines both, whenever they were written, so compaction takes out a value added since. With Redact nil it is
+// the function, byte for byte. A scrubbed line is valid and never longer, so the lines are never longer than the
+// function's. Where two keys of one line scrub to the same text, as a write refuses, it returns that error, naming
+// the run by its id, and no lines: a line left out would lose a run, and one left unscrubbed would keep a value.
+func (l Log) Lines(runs []Record, keep func(Record) bool) (lines []byte, dropped []Record, err error) {
 	for _, r := range runs {
 		if keep != nil && !keep(r) {
 			dropped = append(dropped, r)
 			continue
 		}
 		b, err := marshal(r)
-		for i := 0; err == nil && i < len(r.Entries); i++ {
+		for i := 0; err == nil; i++ {
+			if b, err = l.scrub(b); err != nil {
+				err = fmt.Errorf("runlog: run %s: %w", r.ID, err)
+				break
+			}
 			lines = append(append(lines, b...), '\n')
+			if i == len(r.Entries) {
+				break
+			}
 			b, err = marshal(entryLine{r.ID, r.Entries[i]})
 		}
 		if err != nil {
 			return nil, nil, err
 		}
-		lines = append(append(lines, b...), '\n')
 	}
 	return lines, dropped, nil
 }

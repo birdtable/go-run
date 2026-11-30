@@ -57,6 +57,8 @@ runlog	TestATornLastLineIsEndedAndTheNextRecordIsKept	all	A log whose last line 
 runlog	TestATornLineLeavesTheRestReadable	all	A torn last line is skipped and counted, and the lines before it stand
 runlog	TestAnEntryIsALineOfItsOwnThatNamesItsRunAndHasNoID	all	Handle.Entry and Log.Entry each write one line that names the run under entry, with its time and value and no id, and Read, Find and Resume give the run's entries in Record.Entries in the order written
 runlog	TestAnEntryLineWithNoTimeOrNoValueIsSkippedAndANullValueFolds	all	An entry line with no time or no value is skipped and counted, and an entry of nil, written with a value of null, folds
+runlog	TestCompactionRefusesALineWhoseKeysScrubAlikeAndNamesTheRun	all	Log.Lines returns an error naming the run by id, and no lines, when two keys of a kept line scrub to the same text
+runlog	TestCompactionScrubsEveryKeptLineWithTheSetAsItIsThen	all	Log.Lines with a Redact takes a value added since out of every kept record and entry line, keeps each line valid and no longer, and with no Redact writes what Lines does
 runlog	TestEntryLinesFoldInFileOrderAndADamagedOneCostsThatEntryAlone	all	A run's entry lines fold in file order wherever they fall around its record lines, and a torn one, or one whose run the log does not hold, is skipped and counted alone
 runlog	TestLinesRoundTripsARunWithItsEntries	all	Lines writes each kept run's record line and then its entry lines, and the lines read back as the same runs and entries
 runlog	TestPermAndDirPermAreRefusedOnWindows	windows	Perm and DirPerm are refused with errors.ErrUnsupported and nothing is made

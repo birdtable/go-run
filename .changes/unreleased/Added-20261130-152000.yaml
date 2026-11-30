@@ -1,0 +1,3 @@
+kind: Added
+body: runlog.Log.Lines, the method of the function Lines that scrubs each kept line, record and entry lines, with Log.Redact as a write does, so compaction takes out a value added to the Set since the line was written. With no Redact it writes what the function does. A line whose keys scrub to the same text is an error naming the run by its id and no lines are returned. It costs about 14 times the lines with no Redact on a 2 MB log with 100 values in the Set (65 ms against 4.8 ms).
+time: 2026-11-30T15:20:00.000000+00:00

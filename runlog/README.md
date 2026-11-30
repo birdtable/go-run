@@ -164,6 +164,8 @@ err = write.File(path, lines, write.KeepMode)              // replaced whole, wi
 
 The package never trims on its own and never removes a caller's file.
 
+With `Redact` set, `Log.Lines` is `Lines` with each kept line scrubbed as a write scrubs it, record lines and entry lines both, whenever they were written, so compaction takes out a value added to the Set since. `lines, dropped, err := l.Lines(runs, keep)` takes the place of the `runlog.Lines` call above. A scrubbed line is valid JSON and no longer, so the new log is never longer than the one `Lines` gives. Two keys of one line that scrub to the same text are an error naming the run by its id, with no lines and nothing for the caller to replace the log with. On a 2 MB log with 100 values in the Set it costs about 65 ms, against 5 ms with none (`BenchmarkLinesRedact`). With no `Redact`, `Log.Lines` and `Lines` write the same bytes.
+
 ## What a crash leaves
 
 The opening line is written before the first change, so a run killed halfway reads back as one
