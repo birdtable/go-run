@@ -61,10 +61,11 @@ func From(info *debug.BuildInfo) Build {
 		b.Version = v
 	}
 	for _, s := range info.Settings {
-		if s.Key == "vcs.revision" {
+		switch s.Key {
+		case "vcs.revision":
 			b.Commit = s.Value
-		} else if s.Key == "vcs.modified" {
-			b.Modified = false
+		case "vcs.modified":
+			b.Modified = s.Value == "true"
 		}
 	}
 	if b.Commit == "" && module.IsPseudoVersion(b.Version) {
