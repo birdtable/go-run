@@ -44,7 +44,7 @@ type Writer struct {
 	masked  int      // the length of held's start that is inside a match whose Mark is already written
 	joined  bool     // what was written ends in a Mark that reaches held's start, so a match there joins it
 	m       *matcher // the matcher the tracks were read for; a new one starts them again
-	tracks  [5]track // the views of held, kept as it grows
+	tracks  [7]track // the views of held, kept as it grows
 	scanned int      // the view bytes searched so far, which a test reads to bound the work
 	err     error
 	closed  *atomic.Bool // apart from the Writer, so the cleanup that reads it does not keep the Writer alive
@@ -218,9 +218,9 @@ type track struct {
 	hits   []span // the matches in text[:done], merged, in text offsets
 }
 
-func newTracks() [5]track {
-	return [5]track{{k: rawView, folded: true}, {k: visibleView, folded: true}, {k: squashedView, folded: true},
-		{k: rawView}, {k: squashedView}}
+func newTracks() [7]track {
+	return [7]track{{k: rawView, folded: true}, {k: visibleView, folded: true}, {k: squashedView, folded: true},
+		{k: controlView, folded: true}, {k: rawView}, {k: squashedView}, {k: controlView}}
 }
 
 // read adds the text from done on to the view, as far as the view is the same however much text follows: it stops

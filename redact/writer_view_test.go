@@ -226,3 +226,29 @@ func TestAWriterAgreesWithOneScrubWhenAnOSCEndsInALaterWrite(t *testing.T) {
 		}
 	}
 }
+
+// A lone introducer inside a value, a C1 CSI or OSC or an ESC with a bracket, takes the value's next letter as the end
+// of a sequence in the squashed view, so the squashed view as it was, each control out alone, is searched too, by a
+// scrub and by a Writer.
+//
+// What it costs when this fails: a secret with one control byte inside it, which every earlier version marked, is
+// written in the clear.
+func TestAControlInsideAValueIsTakenOutWhateverSequenceItCouldStart(t *testing.T) {
+	t.Parallel()
+	s := set(t, planted)
+	for _, text := range []string{
+		"<Qv7-t\u009br0ut.k3y>",
+		"<Q\u009bv7-tr0ut.k3y>",
+		"<Qv7-t\u009dr0ut.k3y> \x07",
+		"<Qv7-t\u009dr0ut.k3y>",
+		"<Qv7-t\x1br0ut.k3y>",
+	} {
+		if got := s.String(text); strings.Contains(got, "r0ut") || strings.Contains(got, "k3y") {
+			t.Errorf("%q: a scrub wrote %q", text, got)
+		}
+		parts := []string{text[:5], text[5:], "~~~~~~~~~~"}
+		if got := stream(t, s, parts...); strings.Contains(got, "r0ut") || strings.Contains(got, "k3y") {
+			t.Errorf("%q: a Writer wrote %q", parts, got)
+		}
+	}
+}

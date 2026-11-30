@@ -1,5 +1,6 @@
 exit	TestEndBuildsTheKindsWordAndCodeFromTheTable	all	End builds the kind's word and code from the caller's table, and the zero Ending is code 1
 exit	TestNewRefusesATableThatCannotBeRead	all	New refuses a table that cannot be read
+redact	TestAControlInsideAValueIsTakenOutWhateverSequenceItCouldStart	all	A C1 or ESC introducer inside a value is taken out as a lone control as well as read as a sequence, by a scrub and by a Writer
 redact	TestAFullSetRefusesAndARefusedAddNeverGrowsIt	all	Add past a Set's cap is ErrFull, the zero Set's cap is DefaultMax, and a refused Add never grows the Set
 redact	TestANonASCIIValueIsTakenOutInAnyCase	all	A value of non-ASCII letters is taken out in upper, lower and mixed case, by simple Unicode case folding
 redact	TestARuneSplitAcrossWritesIsHeldWhole	all	A rune split across Writes is held whole, so a split invisible rune still comes out of the view

@@ -170,6 +170,7 @@ const (
 	rawView = iota
 	visibleView
 	squashedView
+	controlView // the squashed view as it was before sequences: whitespace and controls go one by one, none read whole
 	views
 )
 
@@ -266,7 +267,7 @@ func removed(r rune, k int) bool {
 	switch k {
 	case visibleView:
 		return unicode.IsOneOf(invisibles, r)
-	case squashedView:
+	case squashedView, controlView:
 		return unicode.IsOneOf(invisibles, r) || unicode.IsSpace(r) || unicode.IsControl(r)
 	}
 	return false
@@ -353,7 +354,7 @@ func next(b []byte, k int, folded bool, buf *[utf8.UTFMax]byte) (n int, out []by
 	}
 	if c := b[0]; c < utf8.RuneSelf { // ASCII has no invisible rune, and folds by itself
 		switch {
-		case k == squashedView && (c <= ' ' || c == 0x7f):
+		case (k == squashedView || k == controlView) && (c <= ' ' || c == 0x7f):
 			return 1, nil, false
 		case folded && 'a' <= c && c <= 'z':
 			buf[0] = c - 'a' + 'A'
@@ -374,6 +375,11 @@ func next(b []byte, k int, folded bool, buf *[utf8.UTFMax]byte) (n int, out []by
 		}
 	}
 	return n, b[:n], true
+}
+
+// hasIntro is whether text holds a byte that could start an escape sequence.
+func hasIntro(text []byte) bool {
+	return bytes.IndexByte(text, 0x1b) >= 0 || bytes.Contains(text, []byte("\xc2\x9b")) || bytes.Contains(text, []byte("\xc2\x9d"))
 }
 
 // escCap is the most bytes of an escape sequence's body that are read: a sequence with no end by then is taken to be
@@ -440,11 +446,18 @@ type span struct{ start, end int }
 // is matched case-folded in each view, and its base64 forms exactly in the text and in the squashed view.
 func (m *matcher) spans(text []byte) []span {
 	var all []span
+	seq := hasIntro(text)
 	for k := range views {
+		if k == controlView && !seq {
+			continue // with no sequence in the text it is the squashed view
+		}
 		v, at := view(text, k, true)
 		all = m.folded[k].find(all, v, at)
 	}
-	for _, k := range []int{rawView, squashedView} {
+	for _, k := range []int{rawView, squashedView, controlView} {
+		if k == controlView && !seq {
+			continue
+		}
 		v, at := view(text, k, false)
 		all = m.b64[k].find(all, v, at)
 	}
