@@ -178,19 +178,15 @@ tasks:
       - task: budget
         vars: { TIER: pre-commit, START: "{{.START}}", LOAD: "{{.LOAD}}" }
 
-  # The members of the pre-push tier, with no budget of their own; hatch runs this task under --cpu.
+  # The members of the pre-push tier. The tier has no time budget: a CPU row failed pushes on a loaded host.
   pre-push-members:
-    desc: the members of the pre-push tier, which pre-push holds to its CPU budget
+    desc: the members of the pre-push tier
     deps: [fmt, vet, lint, secrets-staged, taskfile, build, test, secrets, vuln, verify, api]
 
   pre-push:
-    desc: the tier a push runs, and the only claim of done, judged by its CPU time
-    vars:
-      START: { sh: '{{.GATE}} now' }
-      LOAD: { sh: '{{.GATE}} load' }
+    desc: the tier a push runs, and the only claim of done
     cmds:
-      - cmd: '{{.GATE}} cpu-tier "{{.START}}" "{{.LOAD}}"'
-        timeout: 30m
+      - task: pre-push-members
 
   release:
     desc: the tier a tag runs

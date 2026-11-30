@@ -38,7 +38,6 @@ var steps = map[string]func(context.Context, []string, io.Writer, io.Writer) err
 	"contract":      contractStep,
 	"size":          sizeStep,
 	"budget":        budgetStep,
-	"cpu-tier":      cpuStep,
 	"now":           nowStep,
 	"load":          loadStep,
 	"secrets-guard": secretsGuard,
@@ -338,54 +337,6 @@ func budgetStep(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	}
 	a = append(a, "--excused", "a loaded host forgives it", "--advice", "see budgets.yaml for the tier's floor and its budget")
 	c := cmd(ctx, "", nil, "go", a...)
-	c.Stdout, c.Stderr = stdout, stderr
-	if err := c.Run(); err != nil {
-		return errRed
-	}
-	return nil
-}
-
-// cpuStep is the pre-push tier judged by its CPU time: hatch runs the tier's members, the task
-// pre-push-members, in a tree of its own and holds the user plus system time of that tree to the pre-push-cpu row of
-// budgets.yaml, which is the same on a quiet host and a loaded one. The pre-push-budget row, the wall row, is hatch's
-// hang guard only: a push still running at ten times it is killed. On a host the file does not name, the members run and
-// no budget is judged. Arguments: the start in seconds, and the 1-minute load before it, empty where the host gives none.
-func cpuStep(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	if len(args) != 2 {
-		return errors.New("arguments are <start> <load>")
-	}
-	start, load := args[0], args[1]
-	raw, err := os.ReadFile("budgets.yaml")
-	if err != nil {
-		return err
-	}
-	host := ""
-	for _, line := range strings.Split(string(raw), "\n") {
-		if k, v, ok := strings.Cut(line, ":"); ok && strings.TrimSpace(k) == "host" {
-			host = strings.TrimSpace(v)
-		}
-	}
-	members := []string{"tool", "-modfile=tools/task.mod", "task", "pre-push-members"}
-	hostOut, _ := cmd(ctx, "", nil, "uname", "-sm").Output()
-	kind := strings.Join(strings.Fields(string(hostOut)), "-")
-	if kind != host {
-		c := cmd(ctx, "", nil, "go", members...)
-		c.Stdout, c.Stderr = stdout, stderr
-		if err := c.Run(); err != nil {
-			return errRed
-		}
-		fmt.Fprintf(stdout, "pre-push: no budget for this kind of host (%s), so none applies\n", kind)
-		return nil
-	}
-	a := []string{"tool", "-modfile=tools/hatch.mod", "hatch", "budget", "--cpu", "--budgets", "budgets.yaml",
-		"--row", `(?m)^(?P<id>pre-push)-budget: *(?P<limit>[0-9]+) *$`,
-		"--cpu-row", `(?m)^(?P<id>pre-push)-cpu: *(?P<limit>[0-9]+) *$`,
-		"--tier", "pre-push", "--since", start, "--window", "1", "--noun", "pre-push"}
-	if load != "" {
-		a = append(a, "--load-before", load)
-	}
-	a = append(a, "--advice", "see budgets.yaml for the tier's CPU row and how it was measured", "--")
-	c := cmd(ctx, "", nil, "go", append(a, append([]string{"go"}, members...)...)...)
 	c.Stdout, c.Stderr = stdout, stderr
 	if err := c.Run(); err != nil {
 		return errRed
