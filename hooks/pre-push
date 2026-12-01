@@ -1,19 +1,28 @@
 #!/bin/sh
-# The pre-push tier: what leaves (hatch leak), then gofmt (hatch fmt), and no test or lint; CI runs those.
+# The pre-push hook: it runs the tier, pre-push-tier beside it, in the tree being pushed. No test runs: CI runs those.
 # This file is run from the install that hatch hook arm made in the git dir from origin/main's hooks/, and
 # the check is the hatch beside it, built from origin/main's tools/hatch.mod and tools/hatch.sum, never one
 # that the pushed branch chose. --timeout ends a check that hangs.
 # GRAGAS_NAMES_FILE names the private-names list hatch leak reads, and a push without it is refused.
+# git passes the remote's name and URL as $1 and $2, and a push can name its remote anything, so this hook takes
+# no option of its own, and refuses either one that starts with "-" before hatch could read it as a flag.
 set -eu
-cd "$(git rev-parse --show-toplevel)"
 d=$(cd "$(dirname "$0")" && pwd)
 h="$d/hatch"
-env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE "$h" hook armed >&2 || {
-  echo "pre-push: this clone is not armed with origin/main's hooks and pin, so the push is not checked: refused. Run: go tool -modfile=tools/task.mod task hooks" >&2
+refuse() {
+  echo "pre-push: $1, so the push is not checked: refused.${2:+ $2}" >&2
   exit 2
 }
+for arg in "${1:-}" "${2:-}"; do
+  case "$arg" in
+    -*) refuse "a remote named as a flag" ;;
+  esac
+done
+cd "$(git rev-parse --show-toplevel)"
+env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE "$h" hook armed >&2 ||
+  refuse "this clone is not armed with origin/main's hooks and pin" "Run: go tool -modfile=tools/task.mod task hooks"
 exec "$h" hook pre-push "$@" \
-  --sources hooks/pre-push,tools/hatch.mod,tools/hatch.sum \
+  --sources hooks/pre-push,hooks/pre-push-tier,tools/hatch.mod,tools/hatch.sum \
   --keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE \
   --timeout 100s \
-  -- sh -c '"$0" leak --names-list-env GRAGAS_NAMES_FILE && exec "$0" fmt' "$h"
+  -- sh "$d/pre-push-tier"

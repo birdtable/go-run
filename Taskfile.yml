@@ -189,7 +189,7 @@ tasks:
     desc: every check a change has to pass, run by hand; CI runs its members
     deps: [fmt, vet, lint, secrets-staged, taskfile, build, test, secrets, vuln, verify, api]
 
-  # The two commands of hooks/pre-push, in its order, so cmds: and not deps:. A clone armed from a main
+  # The two commands of hooks/pre-push-tier, in its order, so cmds: and not deps:. A clone armed from a main
   # whose hook runs this task gets the same tier.
   pre-push:
     desc: the leak check and then gofmt, as a push runs them; no test
