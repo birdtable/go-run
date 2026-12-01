@@ -21,10 +21,16 @@ tasks:
       - go tool -modfile=tools/task.mod task --list
 
   hooks:
-    desc: point git at hooks/, once per clone
+    desc: arm this clone with origin/main's hooks and pinned hatch; run again when main moves either
     cmds:
-      - cmd: git config core.hooksPath hooks
-        timeout: 1m
+      - cmd: '{{.TOOL}}/hatch.mod hatch hook arm'
+        timeout: 10m
+
+  hooks-armed:
+    desc: prove this clone is armed
+    cmds:
+      - cmd: '{{.TOOL}}/hatch.mod hatch hook armed'
+        timeout: 10m
 
   fmt:
     desc: fail on a file gofmt would change
@@ -184,7 +190,7 @@ tasks:
     deps: [fmt, vet, lint, secrets-staged, taskfile, build, test, secrets, vuln, verify, api]
 
   pre-push:
-    desc: the tier a push runs, and the only claim of done
+    desc: every check a change has to pass, run by hand; no hook runs it, and CI runs its members
     cmds:
       - task: pre-push-members
 

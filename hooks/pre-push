@@ -1,5 +1,17 @@
 #!/bin/sh
-# The pre-push tier of the Taskfile: the only claim of done.
+# The pre-push tier: what leaves, and no test; CI runs the tests. This file is run from the install that
+# hatch hook arm made in the git dir from origin/main's hooks/, and the check is the hatch beside it, built
+# from origin/main's tools/hatch.mod and tools/hatch.sum, never one that the pushed branch chose.
+# GRAGAS_NAMES_FILE names the private-names list hatch leak reads, and a push without it is refused.
 set -eu
 cd "$(git rev-parse --show-toplevel)"
-exec go tool -modfile=tools/task.mod task pre-push
+d=$(cd "$(dirname "$0")" && pwd)
+h="$d/hatch"
+env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE "$h" hook armed >&2 || {
+  echo "pre-push: this clone is not armed with origin/main's hooks and pin, so the push is not checked: refused. Run: go tool -modfile=tools/task.mod task hooks" >&2
+  exit 2
+}
+exec "$h" hook pre-push "$@" \
+  --sources hooks/pre-push,tools/hatch.mod,tools/hatch.sum \
+  --keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE \
+  -- "$h" leak --names-list-env GRAGAS_NAMES_FILE

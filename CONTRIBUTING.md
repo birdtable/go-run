@@ -11,13 +11,15 @@ machine but Go.
 
 ```sh
 git clone https://github.com/birdtable/go-run && cd go-run
-go tool -modfile=tools/task.mod task hooks      # once per clone: points git at hooks/
+go tool -modfile=tools/task.mod task hooks      # arms the clone's push check
 go tool -modfile=tools/task.mod task pre-push   # format, vet, lint, tests, security scans, API check
 ```
 
-`task pre-commit` is the quick set a commit runs. `task --list` shows the rest.
+`task pre-commit` is a quick set to run by hand. `task --list` shows the rest.
 
-A clone that points `core.hooksPath` at `hooks/` runs the hooks folder as the checked-out tree has it, so a branch can change what runs on your machine. Check out an outside pull request only in a clone where the hooks aren't installed, or read it on GitHub. A test keeps `hooks/` to `pre-push` alone.
+`task hooks` installs the hooks of `origin/main` into the clone's git dir, with the hatch that `origin/main`'s `tools/hatch.mod` pins, and points `core.hooksPath` there. A branch you check out can't change what runs at a push. When main moves a hook or the pin, a push is refused until you run `task hooks` again. `task hooks-armed` checks the install. A test keeps `hooks/` to `pre-push` alone.
+
+A push runs the leak check and no test: it reads what the push adds for changed hooks, text that must stay private and secrets. It needs the `GRAGAS_NAMES_FILE` variable, the path of a list of private names (one regular expression a line) kept outside the work tree, and is refused without it. CI runs the tests and the other checks on Linux, macOS and Windows.
 
 ## Commits and pull requests
 
@@ -25,4 +27,4 @@ A clone that points `core.hooksPath` at `hooks/` runs the hooks folder as the ch
 - Say in the commit message what changed and why, in the imperative: "Refuse a link at the log's folder".
 - A change a user can see adds a file to `.changes/unreleased/` (`changie new` makes one).
 - A change to the exported API says so in the pull request, and `task api` must pass.
-- Run `task pre-push` before you push: it is the check a change has to pass.
+- A change has to pass CI on all three systems. `task pre-push` runs the same checks on yours.

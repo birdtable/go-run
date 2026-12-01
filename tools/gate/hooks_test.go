@@ -3,16 +3,17 @@ package main
 import (
 	"io/fs"
 	"os"
+	"slices"
+	"strings"
 	"testing"
 )
 
-// TestHooksHoldsPrePushAlone holds hooks/ to pre-push and nothing else: the one hook the hooks task installs. A
-// clone whose core.hooksPath names the tracked hooks/ runs the hooks of whatever tree it has checked out, so a
-// branch that adds a post-checkout, a post-merge or any other hook there runs it on the machine of whoever checks
-// it out, merges it or rebases onto it.
+// TestHooksHoldsPrePushAlone holds hooks/ to pre-push and nothing else: the one hook that hatch hook arm installs
+// from origin/main. A hook that git runs at a checkout, a merge or a rebase would run in an armed clone too, once it
+// reached main.
 //
 // What it costs when this fails: a hook added to hooks/ reaches main on a review's eye alone. The check keeps it
-// off main; it does not protect a clone that checks out such a branch, which CONTRIBUTING covers.
+// off main.
 func TestHooksHoldsPrePushAlone(t *testing.T) {
 	t.Parallel()
 	entries, err := os.ReadDir("../../hooks")
@@ -24,6 +25,40 @@ func TestHooksHoldsPrePushAlone(t *testing.T) {
 	}
 	if len(entries) == 0 {
 		t.Error("hooks/ is empty; it holds the regular file pre-push")
+	}
+}
+
+// TestPrePushRunsTheArmedHatchsLeakTier holds the commands of hooks/pre-push, line for line: the installed hatch
+// proves the clone armed, then runs its own leak tier. A line that runs go, a task or a file of the work tree would
+// let the pushed branch choose its own check.
+func TestPrePushRunsTheArmedHatchsLeakTier(t *testing.T) {
+	t.Parallel()
+	body, err := os.ReadFile("../../hooks/pre-push")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, line := range strings.Split(string(body), "\n") {
+		if line != "" && !strings.HasPrefix(line, "#") {
+			got = append(got, line)
+		}
+	}
+	want := []string{
+		`set -eu`,
+		`cd "$(git rev-parse --show-toplevel)"`,
+		`d=$(cd "$(dirname "$0")" && pwd)`,
+		`h="$d/hatch"`,
+		`env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE "$h" hook armed >&2 || {`,
+		`  echo "pre-push: this clone is not armed with origin/main's hooks and pin, so the push is not checked: refused. Run: go tool -modfile=tools/task.mod task hooks" >&2`,
+		`  exit 2`,
+		`}`,
+		`exec "$h" hook pre-push "$@" \`,
+		`  --sources hooks/pre-push,tools/hatch.mod,tools/hatch.sum \`,
+		`  --keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE \`,
+		`  -- "$h" leak --names-list-env GRAGAS_NAMES_FILE`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("hooks/pre-push runs\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 
