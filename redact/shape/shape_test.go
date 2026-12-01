@@ -10,6 +10,10 @@ import (
 	"testing"
 )
 
+// ceiling is the most rules the package ships. A rule past it is a new ticket ruled first, never a pull
+// request's addition, and each rule names a gitleaks rule id (the README lists them).
+const ceiling = 12
+
 // rep is n copies of the one-letter string c: the way a test builds a token without writing one down.
 func rep(c string, n int) string { return strings.Repeat(c, n) }
 
@@ -63,14 +67,16 @@ func TestEachShippedRuleTakesItsShapeOutAndLeavesANearMissAlone(t *testing.T) {
 			t.Errorf("%s: Bytes gave %q, want %q", id, got, want)
 		}
 	}
-	if ran != len(table()) {
-		t.Fatalf("checked %d rules, the table has %d", ran, len(table()))
+	if ran != len(Common()) {
+		t.Fatalf("checked %d rules, Common has %d", ran, len(Common()))
 	}
 }
 
-// Two shapes in one line each come out under their own id, and the generic rule keeps the key.
+// Two shapes in one line each come out under their own id, the generic rule keeps the key, and a $ in a caller's
+// id is written as it is.
 //
-// What it costs when this fails: a line with two secrets keeps one of them, or loses the key name a reader needs.
+// What it costs when this fails: a line with two secrets keeps one of them, loses the key name a reader needs, or
+// has a stretch of the secret written back where the id belongs.
 func TestTwoShapesInOneLineAreEachMarkedUnderTheirOwnID(t *testing.T) {
 	t.Parallel()
 	r := common(t)
@@ -78,6 +84,13 @@ func TestTwoShapesInOneLineAreEachMarkedUnderTheirOwnID(t *testing.T) {
 	want := "see [redacted: github-pat] and [redacted: aws-access-token] token=[redacted: generic-api-key]"
 	if got := r.String(in); got != want {
 		t.Errorf("got %q, want %q", got, want)
+	}
+	dollar, err := New(Rule{ID: "a$0", Pattern: regexp.MustCompile(`(k=)v+`), Keep: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := dollar.String("k=vvv"); got != "k=[redacted: a$0]" {
+		t.Errorf("an id with a $ came out as %q", got)
 	}
 }
 
@@ -153,13 +166,13 @@ func TestTextWithNoMatchComesBackAsItWas(t *testing.T) {
 }
 
 // The table holds at most the ceiling, each rule is named by a gitleaks-style id, the README lists each id, and
-// Common returns a new slice each time with a compiled pattern for every row.
+// Common returns a new slice each time.
 //
 // What it costs when this fails: the package grows a rule set nobody ruled on, or ships a rule the README does
 // not name.
 func TestTheTableHoldsAtMostTwelveRulesEachNamedInTheREADME(t *testing.T) {
 	t.Parallel()
-	if n := len(table()); n > ceiling || ceiling != 12 {
+	if n := len(Common()); n > ceiling || ceiling != 12 {
 		t.Errorf("the table holds %d rules and the ceiling is %d, want at most 12", n, ceiling)
 	}
 	readme, err := os.ReadFile("README.md")
@@ -168,8 +181,8 @@ func TestTheTableHoldsAtMostTwelveRulesEachNamedInTheREADME(t *testing.T) {
 	}
 	id := regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	a, b := Common(), Common()
-	if len(a) != len(table()) || &a[0] == &b[0] {
-		t.Errorf("Common gave %d rules, want %d, as a new slice each call", len(a), len(table()))
+	if &a[0] == &b[0] {
+		t.Error("Common gave the same slice twice, want a new one each call")
 	}
 	for _, r := range a {
 		if !id.MatchString(r.ID) || !bytes.Contains(readme, []byte("`"+r.ID+"`")) {

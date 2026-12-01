@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -73,9 +74,9 @@ func (r Rules) Bytes(b []byte) []byte {
 	return []byte(r.String(string(b)))
 }
 
-// ReplaceAttr is a slog.HandlerOptions.ReplaceAttr that redacts string values, and the string form of an
-// any-kind value that is a string or an error. Every other kind is returned as it came; a handler
-// calls ReplaceAttr on each attribute of a group itself.
+// ReplaceAttr is a slog.HandlerOptions.ReplaceAttr that redacts string values, and the text of an error held as
+// an any-kind value. Every other kind is returned as it came; a handler calls ReplaceAttr on each attribute of a
+// group itself.
 func (r Rules) ReplaceAttr(_ []string, a slog.Attr) slog.Attr {
 	v := a.Value.Resolve()
 	if v.Kind() == slog.KindString {
@@ -85,32 +86,20 @@ func (r Rules) ReplaceAttr(_ []string, a slog.Attr) slog.Attr {
 	if v.Kind() != slog.KindAny {
 		return a
 	}
-	switch x := v.Any().(type) {
-	case string:
-		a.Value = slog.StringValue(r.String(x))
-	case error:
-		a.Value = slog.StringValue(r.String(x.Error()))
+	if err, ok := v.Any().(error); ok {
+		a.Value = slog.StringValue(r.String(err.Error()))
 	}
 	return a
 }
 
 // apply is s with the rule's matches marked.
 func (rule Rule) apply(s string) string {
-	found := rule.Pattern.FindAllStringSubmatchIndex(s, -1)
-	if found == nil {
+	if !rule.Pattern.MatchString(s) { // ReplaceAllString copies a text with no match
 		return s
 	}
-	mark := "[redacted: " + rule.ID + "]"
-	var b strings.Builder
-	last := 0
-	for _, m := range found {
-		b.WriteString(s[last:m[0]])
-		if rule.Keep > 0 && m[2*rule.Keep] >= 0 {
-			b.WriteString(s[m[2*rule.Keep]:m[2*rule.Keep+1]])
-		}
-		b.WriteString(mark)
-		last = m[1]
+	mark := strings.ReplaceAll("[redacted: "+rule.ID+"]", "$", "$$") // a $ in an ID is text, not a submatch
+	if rule.Keep > 0 {
+		mark = "${" + strconv.Itoa(rule.Keep) + "}" + mark
 	}
-	b.WriteString(s[last:])
-	return b.String()
+	return rule.Pattern.ReplaceAllString(s, mark)
 }
