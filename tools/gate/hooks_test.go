@@ -29,7 +29,7 @@ func TestHooksHoldsPrePushAlone(t *testing.T) {
 }
 
 // TestPrePushRunsTheArmedHatchsLeakTier holds the commands of hooks/pre-push, line for line: the installed hatch
-// proves the clone armed, then runs its own leak tier. A line that runs go, a task or a file of the work tree would
+// proves the clone armed, then runs its own leak tier and its gofmt check. A line that runs go, a task or a file of the work tree would
 // let the pushed branch choose its own check.
 func TestPrePushRunsTheArmedHatchsLeakTier(t *testing.T) {
 	t.Parallel()
@@ -55,7 +55,7 @@ func TestPrePushRunsTheArmedHatchsLeakTier(t *testing.T) {
 		`exec "$h" hook pre-push "$@" \`,
 		`  --sources hooks/pre-push,tools/hatch.mod,tools/hatch.sum \`,
 		`  --keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE \`,
-		`  -- "$h" leak --names-list-env GRAGAS_NAMES_FILE`,
+		`  -- sh -c '"$0" leak --names-list-env GRAGAS_NAMES_FILE && exec "$0" fmt' "$h"`,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("hooks/pre-push runs\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

@@ -1,5 +1,6 @@
 #!/bin/sh
-# The pre-push tier: what leaves, and no test; CI runs the tests. This file is run from the install that
+# The pre-push tier: what leaves (hatch leak), then gofmt (hatch fmt), and no test or lint; CI runs those.
+# This file is run from the install that
 # hatch hook arm made in the git dir from origin/main's hooks/, and the check is the hatch beside it, built
 # from origin/main's tools/hatch.mod and tools/hatch.sum, never one that the pushed branch chose.
 # GRAGAS_NAMES_FILE names the private-names list hatch leak reads, and a push without it is refused.
@@ -14,4 +15,4 @@ env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE "$h" hook ar
 exec "$h" hook pre-push "$@" \
   --sources hooks/pre-push,tools/hatch.mod,tools/hatch.sum \
   --keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE \
-  -- "$h" leak --names-list-env GRAGAS_NAMES_FILE
+  -- sh -c '"$0" leak --names-list-env GRAGAS_NAMES_FILE && exec "$0" fmt' "$h"

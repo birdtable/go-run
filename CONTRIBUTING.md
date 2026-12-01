@@ -19,7 +19,7 @@ go tool -modfile=tools/task.mod task pre-push   # format, vet, lint, tests, secu
 
 `task hooks` installs the hooks of `origin/main` into the clone's git dir, with the hatch that `origin/main`'s `tools/hatch.mod` pins, and points `core.hooksPath` there. A branch you check out can't change what runs at a push. When main moves a hook or the pin, a push is refused until you run `task hooks` again. `task hooks-armed` checks the install. A test keeps `hooks/` to `pre-push` alone.
 
-A push runs the leak check and no test: it reads what the push adds for changed hooks, text that must stay private and secrets. It needs the `GRAGAS_NAMES_FILE` variable, the path of a list of private names (one regular expression a line) kept outside the work tree, and is refused without it. CI runs the tests and the other checks on Linux, macOS and Windows.
+A push runs the leak check and then gofmt, and no test: the leak check reads what the push adds for changed hooks, text that must stay private and secrets. It needs the `GRAGAS_NAMES_FILE` variable, the path of a list of private names (one regular expression a line) kept outside the work tree, and is refused without it. CI runs the tests and the other checks on Linux, macOS and Windows.
 
 ## Commits and pull requests
 
