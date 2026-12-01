@@ -56,7 +56,7 @@ jobs:
         run: |
           go vet ./...
           (cd tools/gate && go vet ./...)
-      # The checks of the pre-push task that no other step here runs: the push hook runs the leak check
+      # The checks of the check task that no other step here runs: the push hook runs the leak check
       # alone. GOFLAGS is emptied so that they run at go's default, which rewrites no go.mod.
       - name: checks
         env:
