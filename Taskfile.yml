@@ -21,10 +21,16 @@ tasks:
       - go tool -modfile=tools/task.mod task --list
 
   hooks:
-    desc: point git at hooks/, once per clone
+    desc: arm this clone with origin/main's hooks and pinned hatch; run again when main moves either
     cmds:
-      - cmd: git config core.hooksPath hooks
-        timeout: 1m
+      - cmd: '{{.TOOL}}/hatch.mod hatch hook arm'
+        timeout: 10m
+
+  hooks-armed:
+    desc: prove this clone is armed
+    cmds:
+      - cmd: '{{.TOOL}}/hatch.mod hatch hook armed'
+        timeout: 10m
 
   fmt:
     desc: fail on a file gofmt would change
@@ -178,15 +184,20 @@ tasks:
       - task: budget
         vars: { TIER: pre-commit, START: "{{.START}}", LOAD: "{{.LOAD}}" }
 
-  # The members of the pre-push tier. The tier has no time budget: a CPU row failed pushes on a loaded host.
-  pre-push-members:
-    desc: the members of the pre-push tier
+  # No hook runs check, and it has no time budget: a CPU row failed runs on a loaded host.
+  check:
+    desc: every check a change has to pass, run by hand; CI runs its members
     deps: [fmt, vet, lint, secrets-staged, taskfile, build, test, secrets, vuln, verify, api]
 
+  # The two commands of hooks/pre-push-tier, in its order, so cmds: and not deps:. A clone armed from a main
+  # whose hook runs this task gets the same tier.
   pre-push:
-    desc: the tier a push runs, and the only claim of done
+    desc: the leak check and then gofmt, as a push runs them; no test
     cmds:
-      - task: pre-push-members
+      - cmd: '{{.TOOL}}/hatch.mod hatch leak --names-list-env GRAGAS_NAMES_FILE'
+        timeout: 10m
+      - cmd: '{{.TOOL}}/hatch.mod hatch fmt'
+        timeout: 1m
 
   release:
     desc: the tier a tag runs

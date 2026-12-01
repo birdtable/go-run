@@ -35,9 +35,12 @@ jobs:
       run:
         shell: bash
     steps:
+      # The whole history and its tags: the secrets task scans the history, and the api task compares with
+      # the last tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
@@ -53,6 +56,12 @@ jobs:
         run: |
           go vet ./...
           (cd tools/gate && go vet ./...)
+      # The checks of the check task that no other step here runs: the push hook runs the leak check
+      # alone. GOFLAGS is emptied so that they run at go's default, which rewrites no go.mod.
+      - name: checks
+        env:
+          GOFLAGS: ""
+        run: go tool -modfile=tools/task.mod task fmt vet lint build secrets verify api
       # govulncheck over the module on Windows, with the pinned tools/govulncheck.mod, as the vuln task
       # runs it. It reads the vulnerability database over the network and is red on any finding.
       - name: govulncheck
