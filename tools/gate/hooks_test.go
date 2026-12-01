@@ -55,6 +55,7 @@ func TestPrePushRunsTheArmedHatchsLeakTier(t *testing.T) {
 		`exec "$h" hook pre-push "$@" \`,
 		`  --sources hooks/pre-push,tools/hatch.mod,tools/hatch.sum \`,
 		`  --keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE \`,
+		`  --timeout 100s \`,
 		`  -- sh -c '"$0" leak --names-list-env GRAGAS_NAMES_FILE && exec "$0" fmt' "$h"`,
 	}
 	if !slices.Equal(got, want) {
