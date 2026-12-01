@@ -1,10 +1,9 @@
-// Package shape takes secrets out of text by their shape, for the text whose secret values the program does
-// not know: log lines, tool output, a transcript. Each Rule is a Go regexp (RE2, linear in the length of the
-// text) with an ID, and each match is replaced by "[redacted: <ID>]". Common holds the rules the package
-// ships, named by gitleaks' rule ids; a program adds its own before New.
-//
-// The package complements redact, which takes out values the program registered. It reads no file, loads no
-// rule set and imports nothing but the standard library.
+// Package shape takes secrets out of text by their shape, for text whose secret values the program does not
+// know: log lines, tool output, a transcript. It is built on Go's regexp (RE2, linear in the text), gitleaks'
+// rule ids and patterns, and log/slog's ReplaceAttr; it adds what redact cannot, each match replaced by
+// "[redacted: <ID>]" under the nine rules Common ships. The program configures its own rules, appended to
+// Common before New. It complements redact, which takes out values the program registered, reads no file and
+// imports nothing but the standard library.
 package shape
 
 import (

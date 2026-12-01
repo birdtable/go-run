@@ -50,6 +50,14 @@ The table holds at most 12 rules. A rule past that, or one with no gitleaks id, 
 package ships no loader for rule files and no rule set beyond the table, and its patterns are Go `regexp`, whose
 matching is linear in the length of the text.
 
+## Built on, adds, configured by
+
+**Built on:** Go's `regexp` (RE2, linear in the length of the text), gitleaks' rule ids and patterns, and `log/slog`'s `ReplaceAttr`. It imports the standard library alone.
+
+**Adds:** a scrub of what looks like a secret in text whose secret values the program does not know, which `redact` cannot take out: nine shipped rules, each match replaced by `[redacted: <id>]`, and a `ReplaceAttr` that applies them to a log's values.
+
+**Your program configures:** its own rules, appended to `Common()` before `New`.
+
 ## What it does not take out
 
 - A secret of a shape no rule names, and a secret that is split, encoded or has characters put into it. A value the
