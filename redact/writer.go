@@ -224,31 +224,21 @@ func newTracks() [7]track {
 }
 
 // read adds the text from done on to the view, as far as the view is the same however much text follows: it stops
-// before a rune cut by the end of the text, and, in the squashed view, goes past a sequence that more bytes could
-// still change only to search, and then takes it back. It returns the lengths of v and at, and the text offset, that
-// are final. final reads the end of a stream as it is.
-func (t *track) read(text []byte, final bool) (cv, ca, done int) {
+// before a rune cut by the end of the text and, in the squashed view, before a sequence that more bytes could still
+// change. final reads the end of a stream as it is.
+func (t *track) read(text []byte, final bool) {
 	var buf [utf8.UTFMax]byte
-	cv, done = 0, -1
 	i := t.done
 	for i < len(text) {
 		rest := text[i:]
-		if !final {
-			if rest[0] >= utf8.RuneSelf && !utf8.FullRune(rest) {
-				break
-			}
-			if done < 0 && t.k == squashedView && openAt(rest) {
-				cv, ca, done = len(t.v), t.atLen(), i
-			}
+		if !final && (rest[0] >= utf8.RuneSelf && !utf8.FullRune(rest) || t.k == squashedView && openAt(rest)) {
+			break
 		}
 		n, out, same := next(rest, t.k, t.folded, &buf)
 		t.add(out, i, n, same, len(text))
 		i += n
 	}
-	if done < 0 {
-		cv, ca, done = len(t.v), t.atLen(), i
-	}
-	return cv, ca, done
+	t.done = i
 }
 
 // add appends the view bytes out of the rune of n bytes at text offset i, which are its own when same.
@@ -276,18 +266,10 @@ func openAt(b []byte) bool {
 	return open
 }
 
-// atLen is the length of at, -1 while it is nil.
-func (t *track) atLen() int {
-	if t.at == nil {
-		return -1
-	}
-	return len(t.at)
-}
-
 // scan reads text into the view and returns the spans of the matches of x in it. It searches only from reach bytes
 // before where the last scan ended: a match that began earlier was found then, and is kept.
 func (t *track) scan(x *index, text []byte, final bool, scanned *int) []span {
-	cv, ca, done := t.read(text, final)
+	t.read(text, final)
 	s := max(0, t.seen-x.reach)
 	var at []span
 	if t.at != nil {
@@ -300,18 +282,8 @@ func (t *track) scan(x *index, text []byte, final bool, scanned *int) []span {
 			found[i].start, found[i].end = found[i].start+s, found[i].end+s
 		}
 	}
-	t.v, t.seen, t.done = t.v[:cv], cv, done
-	if ca < 0 {
-		t.at = nil
-	} else {
-		t.at = t.at[:ca]
-	}
-	for _, f := range found {
-		if f.end <= done { // a match that runs into a sequence still open is read when it is decided, not before
-			t.hits = append(t.hits, f)
-		}
-	}
-	t.hits = merge(t.hits)
+	t.seen = len(t.v)
+	t.hits = merge(append(t.hits, found...))
 	return t.hits
 }
 
