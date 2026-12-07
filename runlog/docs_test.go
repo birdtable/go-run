@@ -42,6 +42,17 @@ func TestTheDocsNameNoIssueRuleOrDesignNumber(t *testing.T) {
 	}
 }
 
+// between is the text of s after the first from and before the next to.
+func between(t *testing.T, s, from, to string) string {
+	t.Helper()
+	_, after, opened := strings.Cut(s, from)
+	got, _, closed := strings.Cut(after, to)
+	if !opened || !closed {
+		t.Fatalf("nothing between %q and %q", from, to)
+	}
+	return got
+}
+
 // The first Go block of the root README is the body of Example_quickStart in quickstart_test.go, and the first
 // text block is what that example prints.
 //
@@ -57,26 +68,48 @@ func TestTheReadmeQuickStartIsThisExample(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	between := func(s, from, to string) string {
-		t.Helper()
-		_, after, opened := strings.Cut(s, from)
-		got, _, closed := strings.Cut(after, to)
-		if !opened || !closed {
-			t.Fatalf("nothing between %q and %q", from, to)
-		}
-		return got
-	}
 	_, quick, ok := strings.Cut(string(readme), "## Quick start")
 	if !ok {
 		t.Fatal("the README has no Quick start")
 	}
-	body := between(string(file), "func Example_quickStart() {\n", "\t// Output: ")
+	body := between(t, string(file), "func Example_quickStart() {\n", "\t// Output: ")
 	want := strings.ReplaceAll(strings.TrimPrefix(body, "\t"), "\n\t", "\n")
-	if got := between(quick, "```go\n", "```"); got != want {
+	if got := between(t, quick, "```go\n", "```"); got != want {
 		t.Errorf("the README's quick start and Example_quickStart differ:\n--- README\n%s\n--- example\n%s", got, want)
 	}
-	printed := between(string(file), "\t// Output: ", "\n") + "\n"
-	if got := between(quick, "```text\n", "```"); got != printed {
+	printed := between(t, string(file), "\t// Output: ", "\n") + "\n"
+	if got := between(t, quick, "```text\n", "```"); got != printed {
 		t.Errorf("the README shows %q, the example prints %q", got, printed)
+	}
+}
+
+// The second Go block of the root README is the body of ExampleSet in the redact package, and the second text block is
+// what that example prints.
+//
+// What it costs when this fails: the README shows a redaction that no test runs, and a reader trusts a mark that the
+// package may not write.
+func TestTheReadmeRedactBlockIsExampleSet(t *testing.T) {
+	t.Parallel()
+	readme, err := os.ReadFile(filepath.Join("..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.ReadFile(filepath.Join("..", "redact", "example_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(between(t, string(readme), "## Quick start", "\n## "), "```text\n")
+	if !ok {
+		t.Fatal("the Quick start has no text block")
+	}
+	body := between(t, string(file), "func ExampleSet() {\n", "\t// Output:\n")
+	want := strings.ReplaceAll(strings.TrimPrefix(body, "\t"), "\n\t", "\n")
+	if got := between(t, rest, "```go\n", "```"); got != want {
+		t.Errorf("the README's redact block and ExampleSet differ:\n--- README\n%s\n--- example\n%s", got, want)
+	}
+	comments := between(t, string(file), "\t// Output:\n", "}\n")
+	printed := strings.ReplaceAll(strings.TrimPrefix(comments, "\t// "), "\n\t// ", "\n")
+	if got := between(t, rest, "```text\n", "```"); got != printed {
+		t.Errorf("the README shows %q, ExampleSet prints %q", got, printed)
 	}
 }
