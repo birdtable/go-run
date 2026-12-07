@@ -1,6 +1,9 @@
 // Package redact takes registered secret values out of text: as written and in any letter case, as base64 at any
 // offset in a longer run, with invisible runes put between their characters, and split by spaces, line breaks or
 // control characters. Each match becomes Mark. A Set never logs or returns a value it holds.
+// It is built on the standard library alone, unicode's range tables and case folding and encoding/base64 among it,
+// and adds what a plain strings.ReplaceAll misses: case copies, base64 at any offset, invisible runes, split lines
+// and streams. The program configures the values, the Set's cap and where each Writer writes.
 //
 // A terminal escape sequence (CSI; ESC with intermediate bytes and a final one; OSC up to BEL or ST; DCS, SOS, PM and
 // APC up to ST; at most 256 bytes of body) inside a value goes from the
