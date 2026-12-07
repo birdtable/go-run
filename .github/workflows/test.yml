@@ -1,5 +1,5 @@
 # Runs go vet and go test on GitHub's hosted runners: Linux, macOS and Windows for every pull request,
-# every push to main, every tag push, and by hand.
+# every tag push, and by hand.
 # It holds no secret, and its token reads the repository's contents alone. Every module is fetched through the public Go module proxy, as a program that
 # imports go-run fetches them, and nothing is kept in the Actions cache.
 name: test
@@ -7,7 +7,6 @@ name: test
 on:
   pull_request:
   push:
-    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
