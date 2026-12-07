@@ -1,7 +1,7 @@
-# Runs the release tier (task release) once on each of GitHub's hosted runners: Linux, Windows and macOS.
-# It is dispatched by hand, with the sha to prove, and the lander reads the run once; its run id is the
-# Release tier item. It publishes nothing and holds no secret, and its token reads the
-# repository's contents alone.
+# The release tier, on one hosted runner. It is dispatched by hand, with the sha to prove, and the lander reads the
+# run once; its run id is the Release tier item. It runs no tests: it asks for a green test run with a verdict job at
+# the same tree, then cross-builds for every system and checks the changelog, the licences and the API diff.
+# It publishes nothing and holds no secret, and its token reads the repository's contents and its workflow runs.
 name: release-tier
 
 on:
@@ -14,14 +14,11 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   release:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     # Room to wait for a runner, and an end for a hung setup step; the tier's own limit is on its step.
     timeout-minutes: 180
     env:
@@ -31,27 +28,45 @@ jobs:
       run:
         shell: bash
     steps:
-      # The whole history and the tags: the secrets scan reads the history, and the api gate reads the last tag.
+      # The whole history and the tags: the api gate reads the last tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.sha }}
           fetch-depth: 0
           persist-credentials: false
+      # The tree, not the commit: a squash merge of an up-to-date branch has the tree its pull request was tested
+      # at. Where no run has that tree, a test run dispatched at the commit gives it one.
+      - name: verdict at this tree
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tree=$(git rev-parse 'HEAD^{tree}')
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?status=success&per_page=100" \
+            --jq ".workflow_runs[] | select(.head_commit.tree_id == \"$tree\") | .id")
+          for id in $runs; do
+            green=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
+              --jq '[.jobs[] | select(.name == "verdict" and .conclusion == "success")] | length')
+            if [ "$green" = 1 ]; then
+              echo "tree $tree: verdict green in run $id" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          done
+          echo "tree $tree: no green test run with a verdict job"
+          exit 1
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: false
-      # task is pinned in tools/task.mod, as the Taskfile's own default task runs it.
-      # A hosted runner has no time budget: this step is held by this timeout (budgets.yaml), above the
-      # members' own timeouts, which run together and add up to no more than 11 minutes. It is on the step, so
-      # time spent waiting for a runner does not count against it.
-      - name: task release
-        timeout-minutes: 20
+      # task is pinned in tools/task.mod, as the Taskfile's own default task runs it. A hosted runner has no time
+      # budget: this step is held by this timeout.
+      - name: build, changelog, licenses and api
+        timeout-minutes: 10
         run: |
           start=$(date +%s)
           status=0
-          go tool -modfile=tools/task.mod task release || status=$?
-          line="release tier on ${{ matrix.os }} at $SHA: $(( $(date +%s) - start )) s, exit $status"
+          go tool -modfile=tools/task.mod task --parallel build changelog licenses api || status=$?
+          line="release tier at $SHA: $(( $(date +%s) - start )) s, exit $status"
           echo "$line"
           echo "$line" >> "$GITHUB_STEP_SUMMARY"
           exit $status
