@@ -1,7 +1,7 @@
 # Runs go vet and go test on GitHub's hosted runners: Linux, macOS and Windows for every pull request,
 # every tag push, and by hand.
-# A time limit sits on each step that runs tests or a tool, never on a job: a job limit can end a job that is still
-# waiting for a runner.
+# A tight time limit sits on each step that runs tests or a tool. Each job has a generous one of its own, which
+# leaves room to wait for a macOS runner and still ends a hung setup step.
 # It holds no secret, and its token reads the repository's contents alone. Every module is fetched through the public Go module proxy, as a program that
 # imports go-run fetches them, and nothing is kept in the Actions cache.
 name: test
@@ -28,6 +28,7 @@ jobs:
         # Every run, a pull request included, is on the three systems.
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     env:
       GOFLAGS: -mod=mod
       GOPROXY: https://proxy.golang.org
@@ -115,6 +116,7 @@ jobs:
   # it is red only when the check cannot run.
   gragas:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     env:
       GOPROXY: https://proxy.golang.org
     steps:
