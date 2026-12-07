@@ -105,3 +105,22 @@ jobs:
           if [ "$TEST_OUTCOME" != success ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
             exit 1
           fi
+  # What gragas check finds against the rulebook .gragas/pin.yaml names. It lists findings and fails on none:
+  # it is red only when the check cannot run.
+  gragas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GOPROXY: https://proxy.golang.org
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: gragas check
+        run: |
+          go tool -modfile=tools/gragas.mod gragas fetch --apply
+          go tool -modfile=tools/gragas.mod gragas check --plain
