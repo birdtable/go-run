@@ -19,7 +19,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A pull request that changes only the changelog (CHANGELOG.md, .changes/) runs no other job, and verdict passes it:
+  # text can't break a build, and the release tier proves the tagged tree on every system. Anything else runs every job.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: diff
+        timeout-minutes: 2
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=true
+          if [ "$EVENT" = pull_request ]; then
+            # The pull request's merge commit against its first parent, main: exactly what the pull request changes.
+            files=$(git diff --name-only HEAD^1 HEAD) || files=
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '^(CHANGELOG\.md|\.changes/.+)$'; then
+              code=false
+            fi
+          fi
+          echo "changed files: ${files:-(not a pull request)}; code=$code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -113,6 +145,8 @@ jobs:
   # What gragas check finds against the rulebook .gragas/pin.yaml names. It lists findings and fails on none:
   # it is red only when the check cannot run.
   gragas:
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -135,3 +169,27 @@ jobs:
           printf 'version: 1\nprograms:\n  git: %s\n' "$(command -v git)" > "$HOME/.config/gragas/settings.yaml"
           go tool -modfile=tools/gragas.mod gragas fetch --apply
           go tool -modfile=tools/gragas.mod gragas check --plain
+
+  # The one check of this workflow that main's rules require, beside public-text. Red unless every job is green, or
+  # unless the pull request changes only the changelog and scope skipped the rest.
+  verdict:
+    if: ${{ always() }}
+    needs: [scope, test, gragas]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: every job of the run is green
+        timeout-minutes: 5
+        shell: bash
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          SCOPE: ${{ needs.scope.result }}
+          CODE: ${{ needs.scope.outputs.code }}
+        run: |
+          if [ "$CODE" = false ] && [ "$SCOPE" = success ]; then
+            echo "only the changelog changed: no other job ran"; exit 0
+          fi
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            [ "$r" = success ] || exit 1
+          done
