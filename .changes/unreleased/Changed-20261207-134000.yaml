@@ -1,0 +1,3 @@
+kind: Changed
+body: Errors from runlog, and from a redact Writer whose underlying writer fails to write or flush, now say which step failed and wrap the cause. Match a cause with errors.Is or errors.As; comparing with == or calling os.IsNotExist no longer matches.
+time: 2026-12-07T13:40:00Z

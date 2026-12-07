@@ -105,7 +105,7 @@ func (l Log) held() (root *os.Root, name string, release func() error, err error
 	}
 	root, err = os.OpenRoot(filepath.Dir(l.Path))
 	if err != nil {
-		return nil, "", nil, err
+		return nil, "", nil, fmt.Errorf("run: open the log's folder: %w", err)
 	}
 	return root, filepath.Base(l.Path), root.Close, nil
 }
@@ -135,14 +135,14 @@ func (l Log) appendLine(ctx context.Context, b []byte) (err error) {
 		opts = append(opts, write.LogMode(l.Perm))
 	}
 	if err := write.Append(ctx, root, name, b, math.MaxInt64, opts...); err != nil {
-		return err
+		return fmt.Errorf("run: write the line: %w", err)
 	}
 	if !l.Sync {
 		return nil
 	}
 	f, err := root.OpenFile(name, os.O_WRONLY, 0)
 	if err != nil {
-		return err
+		return fmt.Errorf("run: open the log to flush it: %w", err)
 	}
 	return errors.Join(f.Sync(), f.Close())
 }
@@ -164,7 +164,7 @@ func (l Log) scrub(b []byte) ([]byte, error) {
 			break
 		}
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("run: read the line to scrub it: %w", err)
 		}
 		if k := tok.Kind(); k == '"' || k == '0' {
 			if t, s := tok.String(), l.Redact.String(tok.String()); t != s {
@@ -172,7 +172,7 @@ func (l Log) scrub(b []byte) ([]byte, error) {
 			}
 		}
 		if err := enc.WriteToken(tok); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("run: write the scrubbed line: %w", err)
 		}
 	}
 	if !changed {
@@ -192,15 +192,19 @@ func (l Log) tooLong(b []byte) error {
 // make makes the log when the root has none at name, empty, with Perm or 0600, so Created sees it before its
 // first line, and flushes the folder with Sync. A log whose Created or flush fails is removed again.
 func (l Log) make(root *os.Root, name string) error {
-	if _, err := root.Lstat(name); err == nil || !errors.Is(err, fs.ErrNotExist) {
-		return err
+	_, err := root.Lstat(name)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("run: look for the log: %w", err)
 	}
 	f, err := root.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, cmp.Or(l.Perm, 0o600))
 	if errors.Is(err, fs.ErrExist) {
 		return nil // another process made it since the look
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("run: make the log: %w", err)
 	}
 	if l.Created != nil {
 		err = l.Created(f)
@@ -225,7 +229,7 @@ func (l Log) openRead() (f *os.File, err error) {
 	root, name := l.Root, l.Path
 	if root == nil {
 		if root, err = os.OpenRoot(filepath.Dir(l.Path)); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("run: open the log's folder: %w", err)
 		}
 		defer func() { err = errors.Join(err, root.Close()) }() // a file opened beneath it stays open
 		name = filepath.Base(l.Path)
@@ -235,7 +239,7 @@ func (l Log) openRead() (f *os.File, err error) {
 		return nil, fmt.Errorf("%s: %w: %w", l.Path, ErrNotPlain, err)
 	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("run: open the log: %w", err)
 	}
 	info, err := f.Stat()
 	if err == nil && !info.Mode().IsRegular() {
@@ -254,7 +258,13 @@ func opts() json.Options {
 }
 
 // marshal is v as one line, without its line ending.
-func marshal(v any) ([]byte, error) { return json.Marshal(v, opts()) }
+func marshal(v any) ([]byte, error) {
+	b, err := json.Marshal(v, opts())
+	if err != nil {
+		return nil, fmt.Errorf("run: encode: %w", err)
+	}
+	return b, nil
+}
 
 // Read is every run in the log, in the order they started, each as its last line says, with its entry lines
 // in Entries in the order of the file, wherever they fall around the run's record lines. A missing log
@@ -326,8 +336,10 @@ func atLineStart(f *os.File, offset int64) error {
 	if _, err := f.ReadAt(prev[:], offset-1); err != nil || prev[0] != '\n' {
 		return errors.New("not at a line start")
 	}
-	_, err := f.Seek(offset, io.SeekStart)
-	return err
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return fmt.Errorf("seek: %w", err)
+	}
+	return nil
 }
 
 // ReadFrom is Log.Read of any reader. A maxLine of zero or less is DefaultMaxLine.
@@ -351,7 +363,7 @@ func scan(ctx context.Context, r io.Reader, maxLine int) (runs []Record, skipped
 	var read int64
 	for {
 		if err := ctx.Err(); err != nil {
-			return nil, 0, 0, err
+			return nil, 0, 0, fmt.Errorf("stopped: %w", err)
 		}
 		line, long, n, err := nextLine(br, &buf, maxLine)
 		read += int64(n)
@@ -495,7 +507,7 @@ func parseEntry(line []byte, o json.Options, recErr error) (Record, entryLine, e
 // read over, and the bytes it took; io.EOF comes with the last line, which may have no newline. A line within br's
 // buffer is a slice of it, good until the next call; a longer one is gathered in *buf, which is kept for the next.
 func nextLine(br *bufio.Reader, buf *[]byte, maxLine int) (line []byte, long bool, n int, err error) {
-	chunk, err := br.ReadSlice('\n')
+	chunk, err := readSlice(br)
 	n = len(chunk)
 	if !errors.Is(err, bufio.ErrBufferFull) {
 		line = bytes.TrimRight(chunk, "\r\n")
@@ -503,7 +515,7 @@ func nextLine(br *bufio.Reader, buf *[]byte, maxLine int) (line []byte, long boo
 	}
 	*buf = append((*buf)[:0], chunk...)
 	for errors.Is(err, bufio.ErrBufferFull) {
-		chunk, err = br.ReadSlice('\n')
+		chunk, err = readSlice(br)
 		n += len(chunk)
 		if !long {
 			if len(*buf)+len(chunk) > maxLine+2 { // room for "\r\n"
@@ -518,4 +530,13 @@ func nextLine(br *bufio.Reader, buf *[]byte, maxLine int) (line []byte, long boo
 	}
 	line = bytes.TrimRight(*buf, "\r\n")
 	return line, len(line) > maxLine, n, err
+}
+
+// readSlice is br's next slice up to a newline, with its error saying it came from the read.
+func readSlice(br *bufio.Reader) ([]byte, error) {
+	chunk, err := br.ReadSlice('\n')
+	if err != nil {
+		return chunk, fmt.Errorf("read: %w", err)
+	}
+	return chunk, nil
 }

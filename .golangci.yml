@@ -786,4 +786,14 @@ linters:
       - path: ^runlog/[^/]+_test\.go$
         linters: [depguard]
         text: "import 'golang\\.org/x/sys.*arch\\.ports\\.24:"
+      # cli.errors.3: an Example prints to standard output, which go test compares with its Output comment; it takes
+      # no writer.
+      - path: (^|/)(example|quickstart)_test\.go$
+        linters: [forbidigo]
+        text: "cli\\.errors\\.3:"
+      # arch.ports.24: the test of a read of a pipe makes the pipe with syscall.Mkfifo, which neither os nor go-files
+      # offers.
+      - path: ^runlog/readplain_unix_test\.go$
+        linters: [depguard]
+        text: "import 'syscall' .*arch\\.ports\\.24:"
 # slot overrides end

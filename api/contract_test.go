@@ -2,6 +2,7 @@
 package contract
 
 import (
+	"fmt"
 	"go/ast"
 	"go/build"
 	"go/parser"
@@ -33,7 +34,7 @@ func contractSystemsOf(field string) ([]string, bool) {
 func contractHolds(dir, system, name string) (found bool, skipped bool, err error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return false, false, err
+		return false, false, fmt.Errorf("read the folder: %w", err)
 	}
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), "_test.go") {
@@ -45,7 +46,7 @@ func contractHolds(dir, system, name string) (found bool, skipped bool, err erro
 			ctx.GOOS, ctx.GOARCH, ctx.CgoEnabled = system, arch, false
 			ok, err := ctx.MatchFile(dir, e.Name())
 			if err != nil {
-				return false, false, err
+				return false, false, fmt.Errorf("match the build constraints: %w", err)
 			}
 			admitted = admitted && ok
 		}
@@ -54,7 +55,7 @@ func contractHolds(dir, system, name string) (found bool, skipped bool, err erro
 		}
 		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, e.Name()), nil, 0)
 		if err != nil {
-			return false, false, err
+			return false, false, fmt.Errorf("parse the file: %w", err)
 		}
 		for _, d := range f.Decls {
 			fn, ok := d.(*ast.FuncDecl)
