@@ -73,7 +73,7 @@ if err := secrets.Add("correct-horse-battery"); err != nil {
 	fmt.Println(err)
 	return
 }
-fmt.Println(secrets.String("signed in with correct-horse-battery"))
+fmt.Println(secrets.String("logged in with correct-horse-battery"))
 fmt.Println(secrets.String("logged in with CORRECT-HORSE-BATTERY"))
 ```
 
