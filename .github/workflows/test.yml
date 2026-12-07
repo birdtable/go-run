@@ -119,7 +119,10 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
+      # gragas reads the pinned rulebook through the git its settings file names by absolute path.
       - name: gragas check
         run: |
+          mkdir -p "$HOME/.config/gragas"
+          printf 'version: 1\nprograms:\n  git: %s\n' "$(command -v git)" > "$HOME/.config/gragas/settings.yaml"
           go tool -modfile=tools/gragas.mod gragas fetch --apply
           go tool -modfile=tools/gragas.mod gragas check --plain
