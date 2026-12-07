@@ -1,5 +1,7 @@
 # Runs go vet and go test on GitHub's hosted runners: Linux, macOS and Windows for every pull request,
 # every tag push, and by hand.
+# A time limit sits on each step that runs tests or a tool, never on a job: a job limit can end a job that is still
+# waiting for a runner.
 # It holds no secret, and its token reads the repository's contents alone. Every module is fetched through the public Go module proxy, as a program that
 # imports go-run fetches them, and nothing is kept in the Actions cache.
 name: test
@@ -26,7 +28,6 @@ jobs:
         # Every run, a pull request included, is on the three systems.
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
     env:
       GOFLAGS: -mod=mod
       GOPROXY: https://proxy.golang.org
@@ -48,28 +49,33 @@ jobs:
       # GOFLAGS=-mod=mod would let go vet and go test pass on a go.mod or go.sum that is not tidy, so
       # this step fails first on any change go mod tidy would make, and prints it.
       - name: go mod tidy
+        timeout-minutes: 30
         run: |
           go mod tidy -diff
           (cd tools/gate && go mod tidy -diff)
       - name: go vet
+        timeout-minutes: 30
         run: |
           go vet ./...
           (cd tools/gate && go vet ./...)
       # The checks of the check task that no other step here runs: the push hook runs the leak check
       # alone. GOFLAGS is emptied so that they run at go's default, which rewrites no go.mod.
       - name: checks
+        timeout-minutes: 30
         env:
           GOFLAGS: ""
         run: go tool -modfile=tools/task.mod task fmt vet lint build secrets verify api
       # govulncheck over the module on Windows, with the pinned tools/govulncheck.mod, as the vuln task
       # runs it. It reads the vulnerability database over the network and is red on any finding.
       - name: govulncheck
+        timeout-minutes: 30
         if: runner.os == 'Windows'
         run: go tool -modfile=tools/govulncheck.mod govulncheck ./...
       # go test runs as the release tier runs it, with the race detector, in shuffled order and never
       # from the test cache, and writes its events as JSON for the step after it to count. No test here
       # runs the repository's task tooling, so nothing is left out with -skip.
       - name: go test
+        timeout-minutes: 30
         id: test
         run: |
           race=-race
@@ -85,6 +91,7 @@ jobs:
       # failed or skipped test's own output, and is red on any failure and on any skip: a test that
       # skips on a runner proves nothing there.
       - name: test counts
+        timeout-minutes: 30
         if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
         env:
           TEST_OUTCOME: ${{ steps.test.outcome }}
@@ -108,7 +115,6 @@ jobs:
   # it is red only when the check cannot run.
   gragas:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     env:
       GOPROXY: https://proxy.golang.org
     steps:
@@ -123,6 +129,7 @@ jobs:
           cache: false
       # gragas reads the pinned rulebook through the git its settings file names by absolute path.
       - name: gragas check
+        timeout-minutes: 10
         run: |
           mkdir -p "$HOME/.config/gragas"
           printf 'version: 1\nprograms:\n  git: %s\n' "$(command -v git)" > "$HOME/.config/gragas/settings.yaml"

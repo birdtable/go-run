@@ -98,7 +98,7 @@ logged in with ***
 
 ## Platforms
 
-go-run is tested on Linux, macOS (arm64) and Windows. On Windows, `runlog` can't set file permissions:
+go-run is tested on Linux and Windows on amd64, and macOS on arm64. On Windows, `runlog` can't set file permissions:
 leave `Perm` and `DirPerm` unset there.
 
 ## Compared with

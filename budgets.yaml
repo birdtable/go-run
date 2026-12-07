@@ -3,7 +3,7 @@
 # runs past its budget on that kind of host fails: pre-commit 2 s, release 15 s.
 # The release tier on a Linux or Windows amd64 release session (GITHUB_ACTIONS unset) has its own budget, release-budget-session.
 # On any other kind of host no budget applies, and the time is printed.
-# A hosted runner (GITHUB_ACTIONS set) has no budget: its run is held by the 20-minute timeout of its job.
+# A hosted runner (GITHUB_ACTIONS set) has no budget: its run is held by the 20-minute timeout of its step.
 # The Taskfile reads this file with awk, so the shape is narrow: a comment line, or a key, a colon and a number.
 # Pre-commit and release are judged by their wall budgets. The pre-push tier has no budget: a CPU row failed pushes on a
 # loaded host, and the tier has no time check.
