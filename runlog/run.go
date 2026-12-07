@@ -63,7 +63,12 @@ type Entry struct {
 }
 
 // Decode reads the entry's value into v.
-func (e Entry) Decode(v any) error { return json.Unmarshal(e.Value, v, opts()) }
+func (e Entry) Decode(v any) error {
+	if err := json.Unmarshal(e.Value, v, opts()); err != nil {
+		return fmt.Errorf("run: decode the entry: %w", err)
+	}
+	return nil
+}
 
 // entryLine is an entry as its line holds it, its run's id under entry: with no id, an older reader skips it.
 type entryLine struct {
@@ -101,7 +106,10 @@ func (r Record) Field(name string, v any) (bool, error) {
 	if !ok {
 		return false, nil
 	}
-	return true, json.Unmarshal(raw, v, opts())
+	if err := json.Unmarshal(raw, v, opts()); err != nil {
+		return true, fmt.Errorf("run: decode the field %q: %w", name, err)
+	}
+	return true, nil
 }
 
 // Digest is how a record names a file's contents: sha256, in hex.
@@ -147,12 +155,12 @@ func (l Log) Begin(argv []string, extra map[string]any) (*Handle, error) {
 		}
 		r.Extra[name] = b
 	}
-	if b, err := marshal(r); err != nil || l.tooLong(b) != nil {
-		return nil, cmp.Or(err, l.tooLong(b)) // before the folder is made: a refusal for length leaves the disk as it was
+	if err := l.fits(r); err != nil {
+		return nil, err // before the folder is made: a refusal for length leaves the disk as it was
 	}
 	if l.Root == nil {
 		if err := os.MkdirAll(filepath.Dir(l.Path), cmp.Or(l.DirPerm, 0o700)); err != nil {
-			return nil, err
+			return nil, fmt.Errorf("run: make the log's folder: %w", err)
 		}
 	}
 	h := &Handle{log: l}
@@ -161,6 +169,15 @@ func (l Log) Begin(argv []string, extra map[string]any) (*Handle, error) {
 		return nil, err
 	}
 	return h, nil
+}
+
+// fits is nil when r can be written as a line: it encodes, and is no longer than MaxLine.
+func (l Log) fits(r Record) error {
+	b, err := marshal(r)
+	if err != nil {
+		return err
+	}
+	return l.tooLong(b)
 }
 
 // Resume is the Handle of a run already in the log, found by its whole id as Handle.ID gave it: a

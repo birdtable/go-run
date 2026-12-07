@@ -159,8 +159,8 @@ func (w *Writer) write(b []byte) error {
 		return nil
 	}
 	if _, err := w.w.Write(b); err != nil {
-		w.err = err
-		return err
+		w.err = fmt.Errorf("redact: write: %w", err)
+		return w.err
 	}
 	return nil
 }
@@ -174,7 +174,9 @@ func (w *Writer) Flush() error {
 		return w.err
 	}
 	if f, ok := w.w.(interface{ Flush() error }); ok {
-		return f.Flush()
+		if err := f.Flush(); err != nil {
+			return fmt.Errorf("redact: flush: %w", err)
+		}
 	}
 	return nil
 }

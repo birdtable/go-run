@@ -1,5 +1,5 @@
 # Runs go vet and go test on GitHub's hosted runners: Linux, macOS and Windows for every pull request,
-# every push to main, every tag push, and by hand.
+# every tag push, and by hand.
 # It holds no secret, and its token reads the repository's contents alone. Every module is fetched through the public Go module proxy, as a program that
 # imports go-run fetches them, and nothing is kept in the Actions cache.
 name: test
@@ -7,7 +7,6 @@ name: test
 on:
   pull_request:
   push:
-    branches: [main]
     tags: ['v*']
   workflow_dispatch:
 
@@ -105,3 +104,27 @@ jobs:
           if [ "$TEST_OUTCOME" != success ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
             exit 1
           fi
+  # What gragas check finds against the rulebook .gragas/pin.yaml names. It lists findings and fails on none:
+  # it is red only when the check cannot run.
+  gragas:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GOPROXY: https://proxy.golang.org
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history: gragas counts against the merge base with main, which a shallow clone has not.
+          fetch-depth: 0
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # gragas reads the pinned rulebook through the git its settings file names by absolute path.
+      - name: gragas check
+        run: |
+          mkdir -p "$HOME/.config/gragas"
+          printf 'version: 1\nprograms:\n  git: %s\n' "$(command -v git)" > "$HOME/.config/gragas/settings.yaml"
+          go tool -modfile=tools/gragas.mod gragas fetch --apply
+          go tool -modfile=tools/gragas.mod gragas check --plain
