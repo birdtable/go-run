@@ -22,6 +22,8 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    # Room to wait for a runner, and an end for a hung setup step; the tier's own limit is on its step.
+    timeout-minutes: 180
     env:
       GOPROXY: https://proxy.golang.org
       SHA: ${{ inputs.sha }}
@@ -41,8 +43,8 @@ jobs:
           cache: false
       # task is pinned in tools/task.mod, as the Taskfile's own default task runs it.
       # A hosted runner has no time budget: this step is held by this timeout (budgets.yaml), above the
-      # members' own timeouts, which run together and add up to no more than 11 minutes. It is on the step, so a
-      # job still waiting for a runner is not ended by it.
+      # members' own timeouts, which run together and add up to no more than 11 minutes. It is on the step, so
+      # time spent waiting for a runner does not count against it.
       - name: task release
         timeout-minutes: 20
         run: |
