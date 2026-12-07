@@ -12,9 +12,9 @@ func ExampleSet() {
 		fmt.Println(err)
 		return
 	}
-	fmt.Println(secrets.String("password: correct-horse-battery"))
-	fmt.Println(secrets.String("PASSWORD: CORRECT-HORSE-BATTERY"))
+	fmt.Println(secrets.String("logged in with correct-horse-battery"))
+	fmt.Println(secrets.String("logged in with CORRECT-HORSE-BATTERY"))
 	// Output:
-	// password: ***
-	// PASSWORD: ***
+	// logged in with ***
+	// logged in with ***
 }

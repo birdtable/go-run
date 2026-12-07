@@ -12,7 +12,7 @@ Give your CLI clear exit codes, a journal of what it changed and logs without se
 
 [![Latest release](https://img.shields.io/github/v/release/birdtable/go-run)](https://github.com/birdtable/go-run/releases)
 [![Go reference](https://pkg.go.dev/badge/github.com/birdtable/go-run.svg)](https://pkg.go.dev/github.com/birdtable/go-run)
-[![Licence](https://img.shields.io/github/license/birdtable/go-run)](LICENSE)
+[![License](https://img.shields.io/github/license/birdtable/go-run)](LICENSE)
 
 ## Features
 
@@ -25,54 +25,44 @@ Give your CLI clear exit codes, a journal of what it changed and logs without se
 ## Install
 
 ```sh
-go get github.com/birdtable/go-run/runlog
+go get github.com/birdtable/go-run
 ```
 
-The other packages come with the same module. You need Go 1.27.4 or later.
+Every package comes with the same module. You need Go 1.27.4 or later.
 
 ## Quick start
 
 Record a run in a journal you can read with `tail`, then read it back:
 
 ```go
-package main
-
-import (
-	"context"
-	"fmt"
-	"os"
-	"path/filepath"
-
-	"github.com/birdtable/go-run/runlog"
-)
-
-func main() {
-	dir, err := os.MkdirTemp("", "run-example-")
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	defer os.RemoveAll(dir)
-
-	log := runlog.Log{Path: filepath.Join(dir, "runs.jsonl")}
-	h, err := log.Begin([]string{"app", "sync"}, nil)
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	h.Change("copy two files")
-	if err := h.Finish(0, "done", "two files copied"); err != nil {
-		fmt.Println(err)
-		return
-	}
-	runs, err := log.Read(context.Background())
-	if err != nil {
-		fmt.Println(err)
-		return
-	}
-	fmt.Println(runs[0].Outcome, runs[0].Summary)
-	// Output: done two files copied
+dir, err := os.MkdirTemp("", "run-example-")
+if err != nil {
+	fmt.Println(err)
+	return
 }
+defer os.RemoveAll(dir)
+
+log := runlog.Log{Path: filepath.Join(dir, "runs.jsonl")}
+h, err := log.Begin([]string{"app", "sync"}, nil)
+if err != nil {
+	fmt.Println(err)
+	return
+}
+h.Change("copy two files")
+if err := h.Finish(0, "done", "two files copied"); err != nil {
+	fmt.Println(err)
+	return
+}
+runs, err := log.Read(context.Background())
+if err != nil {
+	fmt.Println(err)
+	return
+}
+fmt.Println(runs[0].Outcome, runs[0].Summary)
+```
+
+```text
+done two files copied
 ```
 
 Keep a secret out of what you print:
@@ -83,13 +73,13 @@ if err := secrets.Add("correct-horse-battery"); err != nil {
 	fmt.Println(err)
 	return
 }
-fmt.Println(secrets.String("password: correct-horse-battery"))
-fmt.Println(secrets.String("PASSWORD: CORRECT-HORSE-BATTERY"))
+fmt.Println(secrets.String("logged in with correct-horse-battery"))
+fmt.Println(secrets.String("logged in with CORRECT-HORSE-BATTERY"))
 ```
 
 ```text
-password: ***
-PASSWORD: ***
+logged in with ***
+logged in with ***
 ```
 
 ## Packages

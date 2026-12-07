@@ -9,8 +9,8 @@ import (
 	"github.com/birdtable/go-run/runlog"
 )
 
-// The quick start of the root README, word for word: TestTheReadmeQuickStartIsThisExample holds the two
-// the same, so a reader who copies it gets a program that builds and prints what the README says.
+// The quick start of the root README is this function's body: TestTheReadmeQuickStartIsThisExample holds the two
+// the same, so a reader who copies it gets code that builds and prints what the README says.
 func Example_quickStart() {
 	dir, err := os.MkdirTemp("", "run-example-")
 	if err != nil {

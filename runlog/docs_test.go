@@ -42,38 +42,41 @@ func TestTheDocsNameNoIssueRuleOrDesignNumber(t *testing.T) {
 	}
 }
 
-// The first Go block of the root README, with its package clause and its main function renamed for an
-// example, is the file quickstart_test.go byte for byte.
+// The first Go block of the root README is the body of Example_quickStart in quickstart_test.go, and the first
+// text block is what that example prints.
 //
-// What it costs when this fails: the README's quick start is a program nobody builds, and a reader who
-// copies it meets an error before the first run.
+// What it costs when this fails: the README's quick start is code nobody builds, and a reader who copies it meets
+// an error before the first run.
 func TestTheReadmeQuickStartIsThisExample(t *testing.T) {
 	t.Parallel()
 	readme, err := os.ReadFile(filepath.Join("..", "README.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, after, ok := strings.Cut(string(readme), "## Quick start")
-	if !ok {
-		t.Fatal("the README has no Quick start")
-	}
-	_, block, ok := strings.Cut(after, "```go\n")
-	if !ok {
-		t.Fatal("the Quick start has no Go block")
-	}
-	block, _, ok = strings.Cut(block, "```")
-	if !ok {
-		t.Fatal("the Quick start's Go block does not end")
-	}
-	got := strings.Replace(block, "package main", "package runlog_test", 1)
-	got = strings.Replace(got, "func main() {", "func Example_quickStart() {", 1)
 	file, err := os.ReadFile("quickstart_test.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The example file says what it is above its function; the README block starts at the package clause.
-	want := strings.Replace(string(file), "// The quick start of the root README, word for word: TestTheReadmeQuickStartIsThisExample holds the two\n// the same, so a reader who copies it gets a program that builds and prints what the README says.\n", "", 1)
-	if got != want {
-		t.Errorf("the README's quick start and runlog/quickstart_test.go differ:\n--- README\n%s\n--- file\n%s", got, want)
+	between := func(s, from, to string) string {
+		t.Helper()
+		_, after, opened := strings.Cut(s, from)
+		got, _, closed := strings.Cut(after, to)
+		if !opened || !closed {
+			t.Fatalf("nothing between %q and %q", from, to)
+		}
+		return got
+	}
+	_, quick, ok := strings.Cut(string(readme), "## Quick start")
+	if !ok {
+		t.Fatal("the README has no Quick start")
+	}
+	body := between(string(file), "func Example_quickStart() {\n", "\t// Output: ")
+	want := strings.ReplaceAll(strings.TrimPrefix(body, "\t"), "\n\t", "\n")
+	if got := between(quick, "```go\n", "```"); got != want {
+		t.Errorf("the README's quick start and Example_quickStart differ:\n--- README\n%s\n--- example\n%s", got, want)
+	}
+	printed := between(string(file), "\t// Output: ", "\n") + "\n"
+	if got := between(quick, "```text\n", "```"); got != printed {
+		t.Errorf("the README shows %q, the example prints %q", got, printed)
 	}
 }
