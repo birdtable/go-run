@@ -1,7 +1,7 @@
 # The release tier, on one hosted runner. It is dispatched by hand, with the sha to prove, and the lander reads the
-# run once; its run id is the Release tier item. It runs no tests: it asks for a test run at the same tree in which the
-# tests on three systems and checks were green (a changelog-only run, whose verdict is green with none of them run, does
-# not count; a test run dispatched at the commit gives the tree a real one), then cross-builds for every system and checks the changelog, the licences and the API diff.
+# run once; its run id is the Release tier item. It runs no tests: it asks for the proof of a whole-tree test run at the
+# same tree (test.yml's run of a push to main), then cross-builds for every system and checks the changelog, the
+# licences and the API diff.
 # It publishes nothing and holds no secret, and its token reads the repository's contents and its workflow runs.
 name: release-tier
 
@@ -35,28 +35,13 @@ jobs:
           ref: ${{ inputs.sha }}
           fetch-depth: 0
           persist-credentials: false
-      # The tree, not the commit: a squash merge of an up-to-date branch has the tree its pull request was tested
-      # at. Where no run has that tree, a test run dispatched at the commit gives it one.
-      - name: verdict at this tree
-        timeout-minutes: 5
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tree=$(git rev-parse 'HEAD^{tree}')
-          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?status=success&per_page=100" \
-            --jq ".workflow_runs[] | select(.head_commit.tree_id == \"$tree\") | .id")
-          for id in $runs; do
-            # The three test jobs and checks must each have succeeded: a verdict alone is green for a run that changed
-            # only the changelog, where none of them ran.
-            green=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" \
-              --jq '[.jobs[] | select(.conclusion == "success" and (.name == "test (ubuntu-latest)" or .name == "test (macos-latest)" or .name == "test (windows-latest)" or .name == "checks"))] | length')
-            if [ "$green" = 4 ]; then
-              echo "tree $tree: the tests on three systems and checks green in run $id" | tee -a "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
-          done
-          echo "tree $tree: no test run at this tree with its tests on three systems and checks green"
-          exit 1
+      # The tree, not the commit. Red unless a green run of test.yml tested the whole of this tree, as every push to
+      # main does. Where that run was cancelled or red, re-running it gives the tree its proof.
+      - uses: birdtable/ci/actions/tree-proof@abee660db6d86480e63d2519a4b0cd3f7f4935eb # main
+        with:
+          sha: ${{ inputs.sha }}
+          tag-sha: ${{ inputs.sha }}
+          workflow-paths: '[".github/workflows/test.yml"]'
       # It reads the cache the daily run's checks job writes, and writes nothing.
       - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
         with:
