@@ -75,6 +75,9 @@ func TestTheScopeJobRunsEveryJobForACodeFileMovedUnderChanges(t *testing.T) {
 		{"a mark under docs/mark/ alone", "pull_request", func(t *testing.T, dir string) {
 			write(t, dir, "docs/mark/x.svg", "<svg/>\n")
 		}, "false"},
+		{"a go file under docs/mark/", "pull_request", func(t *testing.T, dir string) {
+			write(t, dir, "docs/mark/x.go", "package mark\n")
+		}, "true"},
 		{"a png at the root alone", "pull_request", func(t *testing.T, dir string) {
 			write(t, dir, "x.png", "png\n")
 		}, "false"},

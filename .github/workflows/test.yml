@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A pull request that changes only the changelog (CHANGELOG.md, .changes/), the marks (docs/mark/) or images (.svg,
+  # A pull request that changes only the changelog (CHANGELOG.md, .changes/) or images (.svg,
   # .png, .jpg, .jpeg, .gif, .webp, except under a testdata/ directory, where a test may read them) runs no other job,
   # and verdict passes it: text and images can't break a build, and the release tier takes no run of this kind for the tagged tree: it needs one whose test
   # jobs and checks ran green, which a test run dispatched at the tag's commit gives it. Anything else runs every job.
@@ -50,7 +50,7 @@ jobs:
             # A here-string, not a pipe: awk reads the whole list, so a printf still writing a long list
             # gets no SIGPIPE, fails no pipeline under pipefail, and so cannot read as a non-code change.
             # awk exits 0 when a path is code: not one of the non-code paths, and not an image outside testdata/.
-            if [ -n "$files" ] && ! awk '!/^(CHANGELOG\.md|\.changes\/.+|docs\/mark\/.+)$/ && !(/\.(svg|png|jpe?g|gif|webp)$/ && !/(^|\/)testdata\//) {c=1} END {exit !c}' <<<"$files"; then
+            if [ -n "$files" ] && ! awk '!/^(CHANGELOG\.md|\.changes\/.+)$/ && !(/\.(svg|png|jpe?g|gif|webp)$/ && !/(^|\/)testdata\//) {c=1} END {exit !c}' <<<"$files"; then
               code=false
             fi
           fi
