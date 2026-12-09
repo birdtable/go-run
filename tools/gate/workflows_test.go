@@ -72,6 +72,19 @@ func TestTheScopeJobRunsEveryJobForACodeFileMovedUnderChanges(t *testing.T) {
 			write(t, dir, "CHANGELOG.md", "changed\n")
 			write(t, dir, "a.go", "package a // changed\n")
 		}, "true"},
+		{"a mark under docs/mark/ alone", "pull_request", func(t *testing.T, dir string) {
+			write(t, dir, "docs/mark/x.svg", "<svg/>\n")
+		}, "false"},
+		{"a png at the root alone", "pull_request", func(t *testing.T, dir string) {
+			write(t, dir, "x.png", "png\n")
+		}, "false"},
+		{"an svg under testdata/", "pull_request", func(t *testing.T, dir string) {
+			write(t, dir, "ui/testdata/x.svg", "<svg/>\n")
+		}, "true"},
+		{"an svg beside a go file", "pull_request", func(t *testing.T, dir string) {
+			write(t, dir, "docs/mark/x.svg", "<svg/>\n")
+			write(t, dir, "a.go", "package a // changed\n")
+		}, "true"},
 		{"a dispatch of the changelog alone", "workflow_dispatch", func(t *testing.T, dir string) {
 			write(t, dir, "CHANGELOG.md", "changed\n")
 		}, "true"},
