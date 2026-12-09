@@ -1,9 +1,12 @@
-# Runs go vet and go test on GitHub's hosted runners: Linux, macOS and Windows for every pull request,
-# every tag push, and by hand.
+# The merge gate, on GitHub's hosted runners, for every pull request and by hand: the tests on Linux (with the race
+# detector), macOS and Windows, one checks job on Linux, and a verdict job that is green only when those are. A tag
+# push runs nothing here. The long runs are daily.yml's.
 # A tight time limit sits on each step that runs tests or a tool. Each job has a generous one of its own, which
 # leaves room to wait for a macOS runner and still ends a hung setup step.
-# It holds no secret, and its token reads the repository's contents alone. Every module is fetched through the public Go module proxy, as a program that
-# imports go-run fetches them, and nothing is kept in the Actions cache.
+# Each job reads the module and build cache through the shared setup-go-lib action. Only daily.yml's runs on main write
+# it, so no pull request can put what a later run reads.
+# It holds no secret, and its token reads the repository's contents alone. Every module is fetched through the public
+# Go module proxy, as a program that imports go-run fetches them.
 name: test
 
 on:
@@ -20,10 +23,11 @@ concurrency:
 
 jobs:
   # A pull request that changes only the changelog (CHANGELOG.md, .changes/) runs no other job, and verdict passes it:
-  # text can't break a build, and the release tier proves the tagged tree on every system. Anything else runs every job.
+  # text can't break a build, and the release tier takes no run of this kind for the tagged tree: it needs one whose test
+  # jobs and checks ran green, which a test run dispatched at the tag's commit gives it. Anything else runs every job.
   scope:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 180
     outputs:
       code: ${{ steps.diff.outputs.code }}
     steps:
@@ -55,7 +59,6 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Every run, a pull request included, is on the three systems.
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
@@ -66,52 +69,20 @@ jobs:
       run:
         shell: bash
     steps:
-      # The whole history and its tags: the secrets task scans the history, and the api task compares with
-      # the last tag.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      # The repository holds two modules: the root, and tools/gate, which has its own go.mod.
-      # GOFLAGS=-mod=mod would let go vet and go test pass on a go.mod or go.sum that is not tidy, so
-      # this step fails first on any change go mod tidy would make, and prints it.
-      - name: go mod tidy
-        timeout-minutes: 30
-        run: |
-          go mod tidy -diff
-          (cd tools/gate && go mod tidy -diff)
-      - name: go vet
-        timeout-minutes: 30
-        run: |
-          go vet ./...
-          (cd tools/gate && go vet ./...)
-      # The checks of the check task that no other step here runs: the push hook runs the leak check
-      # alone. GOFLAGS is emptied so that they run at go's default, which rewrites no go.mod.
-      - name: checks
-        timeout-minutes: 30
-        env:
-          GOFLAGS: ""
-        run: go tool -modfile=tools/task.mod task fmt vet lint build secrets verify api
-      # govulncheck over the module on Windows, with the pinned tools/govulncheck.mod, as the vuln task
-      # runs it. It reads the vulnerability database over the network and is red on any finding.
-      - name: govulncheck
-        timeout-minutes: 30
-        if: runner.os == 'Windows'
-        run: go tool -modfile=tools/govulncheck.mod govulncheck ./...
-      # go test runs as the release tier runs it, with the race detector, in shuffled order and never
-      # from the test cache, and writes its events as JSON for the step after it to count. No test here
-      # runs the repository's task tooling, so nothing is left out with -skip.
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
+      # Both modules, in shuffled order and never from the test cache, with the events as JSON for the step after it
+      # to count. The race detector runs on Linux alone.
       - name: go test
-        timeout-minutes: 30
         id: test
+        timeout-minutes: 10
         run: |
-          race=-race
-          if [ "$(go env CGO_ENABLED)" != 1 ]; then
-            race=
+          race=
+          if [ "$RUNNER_OS" = Linux ]; then
+            race=-race
           fi
           echo "GO_TEST_RACE=${race:-off}" >> "$GITHUB_ENV"
           status=0
@@ -122,7 +93,7 @@ jobs:
       # failed or skipped test's own output, and is red on any failure and on any skip: a test that
       # skips on a runner proves nothing there.
       - name: test counts
-        timeout-minutes: 30
+        timeout-minutes: 5
         if: ${{ !cancelled() && steps.test.outcome != 'skipped' }}
         env:
           TEST_OUTCOME: ${{ steps.test.outcome }}
@@ -142,9 +113,9 @@ jobs:
           if [ "$TEST_OUTCOME" != success ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
             exit 1
           fi
-  # What gragas check finds against the rulebook .gragas/pin.yaml names. It lists findings and fails on none:
-  # it is red only when the check cannot run.
-  gragas:
+
+  # The checks that need no runner of their own system: vet, build and lint cover the other systems by GOOS.
+  checks:
     needs: scope
     if: ${{ needs.scope.outputs.code == 'true' }}
     runs-on: ubuntu-latest
@@ -152,16 +123,33 @@ jobs:
     env:
       GOPROXY: https://proxy.golang.org
     steps:
+      # The whole history and its tags: the secrets task scans the history, the api task compares with the last
+      # tag, and gragas counts against the merge base with main.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The whole history: gragas counts against the merge base with main, which a shallow clone has not.
           fetch-depth: 0
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      # gragas reads the pinned rulebook through the git its settings file names by absolute path.
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
+      # The repository holds two modules: the root, and tools/gate, which has its own go.mod. The test jobs run
+      # with -mod=mod, which would pass on a go.mod or go.sum that is not tidy, so this fails on any change
+      # go mod tidy would make, and prints it.
+      - name: go mod tidy
+        timeout-minutes: 5
+        run: |
+          go mod tidy -diff
+          (cd tools/gate && go mod tidy -diff)
+      - name: go vet of tools/gate
+        timeout-minutes: 5
+        run: |
+          for goos in linux darwin windows; do
+            (cd tools/gate && GOOS=$goos go vet ./...)
+          done
+      - name: checks
+        timeout-minutes: 10
+        run: go tool -modfile=tools/task.mod task --parallel fmt vet lint build secrets verify api size
+      # What gragas check finds against the rulebook .gragas/pin.yaml names. It lists findings and fails on none:
+      # it is red only when the check cannot run. gragas reads the rulebook through the git its settings file names
+      # by absolute path.
       - name: gragas check
         timeout-minutes: 10
         run: |
@@ -170,13 +158,14 @@ jobs:
           go tool -modfile=tools/gragas.mod gragas fetch --apply
           go tool -modfile=tools/gragas.mod gragas check --plain
 
-  # The one check of this workflow that main's rules require, beside public-text. Red unless every job is green, or
-  # unless the pull request changes only the changelog and scope skipped the rest.
+  # The one check of this workflow that main's rules require, beside public-text. It runs whatever happened to the
+  # others, and is red unless every job is green, or unless the pull request changes only the changelog and scope
+  # skipped the rest.
   verdict:
     if: ${{ always() }}
-    needs: [scope, test, gragas]
+    needs: [scope, test, checks]
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 180
     steps:
       - name: every job of the run is green
         timeout-minutes: 5
