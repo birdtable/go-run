@@ -16,6 +16,8 @@ Tested on Linux (amd64), macOS (arm64) and Windows (amd64).
 ### Fixed
 * For people working on go-run - CI's test workflow skipped its test jobs for a pull request that moved a code file under .changes/, because git diff named only the new path of a rename; the scope job now diffs with --no-renames, and a test in tools/gate runs its diff step on a scratch repository to hold that. No program that uses go-run sees it.
 
+Where the checks ran: Linux, macOS and Windows in CI on the last pull request, and the release tier at the tag; the run ids are in Tag check: The proved runs.
+
 ## v0.12.0 - 2026-12-07
 Errors from `runlog`, and from a `redact.Writer` whose underlying writer fails, now name the step that failed and wrap the cause. If you compare them with `==` or call `os.IsNotExist` on them, switch to `errors.Is` or `errors.As`. No exported name is added, removed or moved.
 
