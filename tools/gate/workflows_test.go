@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -87,11 +88,81 @@ func TestTheScopeJobRunsEveryJobForACodeFileMovedUnderChanges(t *testing.T) {
 			git(t, dir, "add", "-A")
 			git(t, dir, "commit", "-q", "-m", "pull request")
 			out := filepath.Join(t.TempDir(), "output")
-			cmd := exec.Command("bash", "-c", script)
+			cmd := exec.Command("bash", "-eo", "pipefail", "-c", script)
 			cmd.Dir = dir
 			cmd.Env = append(os.Environ(), "EVENT="+c.event, "GITHUB_OUTPUT="+out)
 			if b, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("the diff step failed: %v\n%s", err, b)
+			}
+			got, err := os.ReadFile(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "code=" + c.code; strings.TrimSpace(string(got)) != want {
+				t.Errorf("the diff step wrote %q, want %q", strings.TrimSpace(string(got)), want)
+			}
+		})
+	}
+}
+
+// TestTheScopeJobReadsALongFileListWhole runs the scope job's diff step, under the shell flags GitHub gives a bash
+// step (-eo pipefail), with a stand-in git that prints a list of paths: 3,001 long ones, one a code file, must set
+// code=true, and the same count of changelog paths alone must set code=false. A list that long fills the pipe, so a
+// printf piped to grep -q, which stops at the first code path, gets SIGPIPE; under pipefail the pipeline fails, the
+// negation reads that as no code path, and every job but verdict is skipped.
+//
+// What it costs when this fails: a large pull request that changes code lands on a green run in which no test ran.
+func TestTheScopeJobReadsALongFileListWhole(t *testing.T) {
+	t.Parallel()
+	script, _ := scopeScript(t)
+	const n = 3000
+	changelog := func(i int) string {
+		return fmt.Sprintf(".changes/unreleased/%04d-a-long-fragment-name-for-the-pipe.yaml\n", i)
+	}
+	for _, c := range []struct {
+		name string
+		list func() string
+		code string
+	}{
+		{"one code file first, then 3,000 changelog paths", func() string {
+			var b strings.Builder
+			b.WriteString("a.go\n")
+			for i := range n {
+				b.WriteString(changelog(i))
+			}
+			return b.String()
+		}, "true"},
+		{"3,000 changelog paths, then one code file", func() string {
+			var b strings.Builder
+			for i := range n {
+				b.WriteString(changelog(i))
+			}
+			b.WriteString("a.go\n")
+			return b.String()
+		}, "true"},
+		{"3,001 changelog paths alone", func() string {
+			var b strings.Builder
+			for i := range n + 1 {
+				b.WriteString(changelog(i))
+			}
+			return b.String()
+		}, "false"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			write(t, dir, "list", c.list())
+			write(t, dir, "bin/git", "#!/bin/sh\ncat \"$LIST\"\n")
+			if err := os.Chmod(filepath.Join(dir, "bin", "git"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			out := filepath.Join(dir, "output")
+			cmd := exec.Command("bash", "-eo", "pipefail", "-c", script)
+			cmd.Dir = dir
+			cmd.Env = append(os.Environ(), "EVENT=pull_request", "GITHUB_OUTPUT="+out, "LIST="+filepath.Join(dir, "list"),
+				"PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+			if b, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("the diff step failed: %v\n%.500s", err, b)
 			}
 			got, err := os.ReadFile(out)
 			if err != nil {
