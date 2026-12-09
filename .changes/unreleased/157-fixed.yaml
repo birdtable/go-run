@@ -1,0 +1,3 @@
+kind: Fixed
+body: For people working on go-run - CI's test workflow skipped its test jobs for a pull request that moved a code file under .changes/, because git diff named only the new path of a rename; the scope job now diffs with --no-renames, and a test in tools/gate runs its diff step on a scratch repository to hold that. No program that uses go-run sees it.
+time: 2026-12-09T08:30:00Z
