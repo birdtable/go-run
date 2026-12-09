@@ -72,6 +72,22 @@ func TestTheScopeJobRunsEveryJobForACodeFileMovedUnderChanges(t *testing.T) {
 			write(t, dir, "CHANGELOG.md", "changed\n")
 			write(t, dir, "a.go", "package a // changed\n")
 		}, "true"},
+		{"a mark under docs/mark/ alone", "pull_request", func(t *testing.T, dir string) {
+			write(t, dir, "docs/mark/x.svg", "<svg/>\n")
+		}, "false"},
+		{"a go file under docs/mark/", "pull_request", func(t *testing.T, dir string) {
+			write(t, dir, "docs/mark/x.go", "package mark\n")
+		}, "true"},
+		{"a png at the root alone", "pull_request", func(t *testing.T, dir string) {
+			write(t, dir, "x.png", "png\n")
+		}, "false"},
+		{"an svg under testdata/", "pull_request", func(t *testing.T, dir string) {
+			write(t, dir, "ui/testdata/x.svg", "<svg/>\n")
+		}, "true"},
+		{"an svg beside a go file", "pull_request", func(t *testing.T, dir string) {
+			write(t, dir, "docs/mark/x.svg", "<svg/>\n")
+			write(t, dir, "a.go", "package a // changed\n")
+		}, "true"},
 		{"a dispatch of the changelog alone", "workflow_dispatch", func(t *testing.T, dir string) {
 			write(t, dir, "CHANGELOG.md", "changed\n")
 		}, "true"},
@@ -172,6 +188,38 @@ func TestTheScopeJobReadsALongFileListWhole(t *testing.T) {
 				t.Errorf("the diff step wrote %q, want %q", strings.TrimSpace(string(got)), want)
 			}
 		})
+	}
+}
+
+// TestTheScopeJobTreatsACheckErrorAsCode runs the scope job's diff step with a changelog-only list and a stand-in awk
+// that fails with exit 2: an error is not "no code path", so the step must write code=true and the tests run.
+//
+// What it costs when this fails: a broken check lands a pull request on a green run in which no test ran.
+func TestTheScopeJobTreatsACheckErrorAsCode(t *testing.T) {
+	t.Parallel()
+	script, _ := scopeScript(t)
+	dir := t.TempDir()
+	write(t, dir, "bin/git", "#!/bin/sh\necho CHANGELOG.md\n")
+	write(t, dir, "bin/awk", "#!/bin/sh\nexit 2\n")
+	for _, name := range []string{"git", "awk"} {
+		if err := os.Chmod(filepath.Join(dir, "bin", name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := filepath.Join(dir, "output")
+	cmd := exec.Command("bash", "-eo", "pipefail", "-c", script)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "EVENT=pull_request", "GITHUB_OUTPUT="+out,
+		"PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the diff step failed: %v\n%.500s", err, b)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "code=true"; strings.TrimSpace(string(got)) != want {
+		t.Errorf("the diff step wrote %q, want %q", strings.TrimSpace(string(got)), want)
 	}
 }
 
