@@ -81,10 +81,7 @@ jobs:
           ref: ${{ inputs.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
       # Three runs, each in a new order. The race detector runs on Linux alone.
       - name: go test, three shuffled runs
         timeout-minutes: 20
@@ -99,6 +96,26 @@ jobs:
             (cd tools/gate && go test $race -shuffle=on -count=1 ./...) || status=1
           done
           exit $status
+      # The one step that writes the cache the pull request's test job reads, and only from main's own commit.
+      - uses: birdtable/.github/.github/actions/setup-go-lib/save@555e3ef446310518b460e1b35c00c69d382aaaf0
+  # The pull request's checks job as main runs it, for the cache that job reads: what it builds and the tools it
+  # builds are written here and nowhere else.
+  checks:
+    needs: moved
+    if: ${{ needs.moved.outputs.run == 'true' && !inputs.test }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
+      - name: checks
+        timeout-minutes: 10
+        run: go tool -modfile=tools/task.mod task --parallel fmt vet lint build size
+      - uses: birdtable/.github/.github/actions/setup-go-lib/save@555e3ef446310518b460e1b35c00c69d382aaaf0
   fuzz:
     needs: moved
     if: ${{ needs.moved.outputs.run == 'true' && !inputs.test }}

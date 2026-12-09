@@ -54,10 +54,10 @@ jobs:
           done
           echo "tree $tree: no green test run with a verdict job"
           exit 1
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      # It reads the cache the daily run's checks job writes, and writes nothing.
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
         with:
-          go-version-file: go.mod
-          cache: false
+          scope: checks
       # task is pinned in tools/task.mod, as the Taskfile's own default task runs it. A hosted runner has no time
       # budget: this step is held by this timeout.
       - name: build, changelog, licenses and api

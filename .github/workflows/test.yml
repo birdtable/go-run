@@ -3,8 +3,10 @@
 # push runs nothing here. The long runs are daily.yml's.
 # A tight time limit sits on each step that runs tests or a tool. Each job has a generous one of its own, which
 # leaves room to wait for a macOS runner and still ends a hung setup step.
+# Each job reads the module and build cache through the shared setup-go-lib action. Only daily.yml's runs on main write
+# it, so no pull request can put what a later run reads.
 # It holds no secret, and its token reads the repository's contents alone. Every module is fetched through the public
-# Go module proxy, as a program that imports go-run fetches them, and nothing is kept in the Actions cache.
+# Go module proxy, as a program that imports go-run fetches them.
 name: test
 
 on:
@@ -20,7 +22,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A pull request that changes only the changelog (CHANGELOG.md, .changes/) runs no other job, and verdict passes it:
+  # text can't break a build, and the release tier proves the tagged tree on every system. Anything else runs every job.
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: diff
+        timeout-minutes: 2
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=true
+          if [ "$EVENT" = pull_request ]; then
+            # The pull request's merge commit against its first parent, main: exactly what the pull request changes.
+            files=$(git diff --name-only HEAD^1 HEAD) || files=
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -qvE '^(CHANGELOG\.md|\.changes/.+)$'; then
+              code=false
+            fi
+          fi
+          echo "changed files: ${files:-(not a pull request)}; code=$code"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -38,10 +72,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
       # Both modules, in shuffled order and never from the test cache, with the events as JSON for the step after it
       # to count. The race detector runs on Linux alone.
       - name: go test
@@ -81,8 +112,11 @@ jobs:
           if [ "$TEST_OUTCOME" != success ] || [ "$failed" -ne 0 ] || [ "$skipped" -ne 0 ] || [ "$passed" -eq 0 ]; then
             exit 1
           fi
+
   # The checks that need no runner of their own system: vet, build and lint cover the other systems by GOOS.
   checks:
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
@@ -94,10 +128,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: go.mod
-          cache: false
+      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
       # The repository holds two modules: the root, and tools/gate, which has its own go.mod. The test jobs run
       # with -mod=mod, which would pass on a go.mod or go.sum that is not tidy, so this fails on any change
       # go mod tidy would make, and prints it.
@@ -125,18 +156,28 @@ jobs:
           printf 'version: 1\nprograms:\n  git: %s\n' "$(command -v git)" > "$HOME/.config/gragas/settings.yaml"
           go tool -modfile=tools/gragas.mod gragas fetch --apply
           go tool -modfile=tools/gragas.mod gragas check --plain
-  # The one check of this workflow that a branch rule requires. It runs whatever happened to the others, and is red
-  # unless each of them succeeded.
+
+  # The one check of this workflow that main's rules require, beside public-text. It runs whatever happened to the
+  # others, and is red unless every job is green, or unless the pull request changes only the changelog and scope
+  # skipped the rest.
   verdict:
     if: ${{ always() }}
-    needs: [test, checks]
+    needs: [scope, test, checks]
     runs-on: ubuntu-latest
     timeout-minutes: 180
     steps:
-      - name: verdict
+      - name: every job of the run is green
         timeout-minutes: 5
+        shell: bash
         env:
-          NEEDS: ${{ toJSON(needs) }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          SCOPE: ${{ needs.scope.result }}
+          CODE: ${{ needs.scope.outputs.code }}
         run: |
-          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
-          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"
+          if [ "$CODE" = false ] && [ "$SCOPE" = success ]; then
+            echo "only the changelog changed: no other job ran"; exit 0
+          fi
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            [ "$r" = success ] || exit 1
+          done
