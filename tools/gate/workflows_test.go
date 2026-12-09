@@ -191,6 +191,38 @@ func TestTheScopeJobReadsALongFileListWhole(t *testing.T) {
 	}
 }
 
+// TestTheScopeJobTreatsACheckErrorAsCode runs the scope job's diff step with a changelog-only list and a stand-in awk
+// that fails with exit 2: an error is not "no code path", so the step must write code=true and the tests run.
+//
+// What it costs when this fails: a broken check lands a pull request on a green run in which no test ran.
+func TestTheScopeJobTreatsACheckErrorAsCode(t *testing.T) {
+	t.Parallel()
+	script, _ := scopeScript(t)
+	dir := t.TempDir()
+	write(t, dir, "bin/git", "#!/bin/sh\necho CHANGELOG.md\n")
+	write(t, dir, "bin/awk", "#!/bin/sh\nexit 2\n")
+	for _, name := range []string{"git", "awk"} {
+		if err := os.Chmod(filepath.Join(dir, "bin", name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := filepath.Join(dir, "output")
+	cmd := exec.Command("bash", "-eo", "pipefail", "-c", script)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "EVENT=pull_request", "GITHUB_OUTPUT="+out,
+		"PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("the diff step failed: %v\n%.500s", err, b)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "code=true"; strings.TrimSpace(string(got)) != want {
+		t.Errorf("the diff step wrote %q, want %q", strings.TrimSpace(string(got)), want)
+	}
+}
+
 func write(t *testing.T, dir, name, text string) {
 	t.Helper()
 	path := filepath.Join(dir, name)
