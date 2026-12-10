@@ -208,3 +208,35 @@ tasks:
     cmds:
       - task: budget
         vars: { TIER: release, START: "{{.START}}", LOAD: "{{.LOAD}}" }
+
+  # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
+  nightly-checks:
+    desc: 'daily.yml''s checks job, as birdtable/ci tools/callers moved it'
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+    cmds:
+      - |
+        go tool -modfile=tools/task.mod task --parallel fmt vet lint build size
+
+  nightly-govulncheck:
+    desc: 'daily.yml''s govulncheck job, as birdtable/ci tools/callers moved it'
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+    cmds:
+      - |
+        go tool -modfile=tools/govulncheck.mod govulncheck ./...
+
+  ci-checks:
+    desc: 'test.yml''s checks job, as birdtable/ci tools/callers moved it'
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+    cmds:
+      - |
+        go mod tidy -diff
+        (cd tools/gate && go mod tidy -diff)
+      - |
+        for goos in linux darwin windows; do
+          (cd tools/gate && GOOS=$goos go vet ./...)
+        done
+      - |
+        go tool -modfile=tools/task.mod task --parallel fmt vet lint build secrets verify api size

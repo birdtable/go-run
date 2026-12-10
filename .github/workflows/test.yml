@@ -1,76 +1,34 @@
-# The merge gate, a caller of birdtable/ci's go-lib.yml. A push to main runs everything again, and its green run uploads
-# the proved-tree-<tree> artifact the release tier asks for. What each shared job does and every setting: birdtable/ci
-# docs/go-lib.md. The checks job holds what is go-run's own, which the shared workflow has no setting for: the secrets
-# scan of the history, the three api gates, the size ceiling, the builds and vets for every system and architecture,
-# and the lint for three systems with its layer plants. gragas's rulebook check runs in the shared static job.
-# It holds no secret, and its token reads the repository's contents alone.
+# .github/workflows/test.yml: the go-lib preset, written by birdtable/ci tools/callers from this file's
+# earlier jobs. What each job does and every setting: birdtable/ci docs/go-lib.md
 name: test
-
 on:
   push:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
-
+concurrency:
+  group: test-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
-
-# One run per ref. A newer push to a pull request cancels the older run; a run on main finishes, as its tree's proof.
-concurrency:
-  group: test-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   ci:
     uses: birdtable/ci/.github/workflows/go-lib.yml@main
     with:
       modules: '[".", "tools/gate"]'
       lint-modules: '["."]'
-      # gragas check ends non-zero only when it cannot run, so blocking is red on that alone.
       gragas: blocking
-
-  checks:
-    needs: [ci]
-    # A red shared job does not hide what these find.
-    if: ${{ !cancelled() && needs.ci.outputs.skip != 'true' && github.event.pull_request.draft != true }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      GOPROXY: https://proxy.golang.org
-    steps:
-      # The whole history and its tags: the secrets task scans the history and the api task compares with the last tag.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - uses: birdtable/.github/.github/actions/setup-go-lib@555e3ef446310518b460e1b35c00c69d382aaaf0
-      - name: go mod tidy
-        timeout-minutes: 5
-        run: |
-          go mod tidy -diff
-          (cd tools/gate && go mod tidy -diff)
-      - name: go vet of tools/gate
-        timeout-minutes: 5
-        run: |
-          for goos in linux darwin windows; do
-            (cd tools/gate && GOOS=$goos go vet ./...)
-          done
-      - name: checks
-        timeout-minutes: 10
-        run: go tool -modfile=tools/task.mod task --parallel fmt vet lint build secrets verify api size
-
-  # The one check of this workflow that is to be required. It is red unless the shared call and the checks are green,
-  # or skipped because the change reaches no code or the pull request is a draft. A green run of the whole tree, such as
-  # a push to main, uploads proved-tree-<tree>.
+      build-targets: '["darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"]'
+      extra-checks: '[{"task":"ci-checks","timeout":30}]'
   verdict:
-    if: ${{ always() }}
-    needs: [ci, checks]
+    if: always()
+    needs: [ci]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: birdtable/ci/actions/verdict@abee660db6d86480e63d2519a4b0cd3f7f4935eb # main
+      # A commit of birdtable/ci's main, which Dependabot moves on.
+      - uses: birdtable/ci/actions/verdict@077c7642edae75468549a600da9e600842b5730e # main
         with:
           needs: ${{ toJSON(needs) }}
-          may-skip: ${{ (needs.ci.outputs.skip == 'true' || github.event.pull_request.draft == true) && '["checks"]' || '[]' }}
           proof: true
