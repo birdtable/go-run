@@ -28,7 +28,7 @@ Give your CLI clear exit codes, a journal of what it changed and logs without se
 go get github.com/birdtable/go-run
 ```
 
-Every package comes with the same module. You need Go 1.27.4 or later.
+Every package comes with the same module. You need Go 1.27.5 or later.
 
 ## Quick start
 

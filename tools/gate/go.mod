@@ -1,6 +1,6 @@
 module github.com/birdtable/go-run/tools/gate
 
-go 1.27.4
+go 1.27.5
 
 require github.com/birdtable/go-testkit/taskfile v0.1.1
 
