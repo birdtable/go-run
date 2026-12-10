@@ -1,0 +1,51 @@
+# The long runs, once a day on main, a caller of birdtable/ci's go-nightly.yml: the tests on arm64 and Intel runners as
+# well as the usual ones, the race detector, the fuzz targets and govulncheck. A night on which main has not moved runs
+# the vulnerability scan alone. It holds no merge and no tag. What each job does and every setting: birdtable/ci
+# docs/go-nightly.md.
+name: nightly
+
+on:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  nightly:
+    uses: birdtable/ci/.github/workflows/go-nightly.yml@main
+    with:
+      modules: '[".", "tools/gate"]'
+      os-extra: '["macos-latest", "macos-26-intel", "ubuntu-24.04-arm", "windows-11-arm"]'
+      fetch-depth: 0
+
+  verdict:
+    if: ${{ always() }}
+    needs: [nightly]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: birdtable/ci/actions/verdict@fe65c45e2e9ef68517c00b183e32e8c02be56541 # main
+        with:
+          needs: ${{ toJSON(needs) }}
+          proof: true
+          own-ci: true
+
+  report:
+    if: ${{ always() }}
+    needs: [nightly]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      actions: write
+    steps:
+      # The report writes, so it runs at a full commit, passed again as ref.
+      - uses: birdtable/ci/actions/nightly-report@fe65c45e2e9ef68517c00b183e32e8c02be56541 # main
+        with:
+          ref: fe65c45e2e9ef68517c00b183e32e8c02be56541
+          result: ${{ needs.nightly.result }}
+          moved: ${{ needs.nightly.outputs.moved }}
+          vuln: ${{ needs.nightly.outputs.vuln }}
