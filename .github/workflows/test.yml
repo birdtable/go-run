@@ -39,6 +39,7 @@ jobs:
     with:
       modules: '[".", "tools/gate"]'
       lint-task: lint
+      build-targets: '["linux/amd64", "linux/arm64", "darwin/amd64", "darwin/arm64", "windows/amd64", "windows/arm64"]'
       # The api gates compare with the last tag.
       fetch-depth: 0
       extra-checks: '["api", "size", "licenses", "changelog"]'
