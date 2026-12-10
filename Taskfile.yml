@@ -218,9 +218,6 @@ tasks:
       - |
         go mod tidy -diff
         (cd tools/gate && go mod tidy -diff)
-      - |
-        for goos in linux darwin windows; do
-          (cd tools/gate && GOOS=$goos go vet ./...)
-        done
+      - bash .github/ci/ci-checks.sh
       - |
         go tool -modfile=tools/task.mod task --parallel fmt vet lint build secrets verify api size
