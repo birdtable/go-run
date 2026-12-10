@@ -208,3 +208,16 @@ tasks:
     cmds:
       - task: budget
         vars: { TIER: release, START: "{{.START}}", LOAD: "{{.LOAD}}" }
+
+  # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
+  ci-checks:
+    desc: 'test.yml''s checks job, as birdtable/ci tools/callers moved it'
+    env:
+      GOPROXY: 'https://proxy.golang.org'
+    cmds:
+      - |
+        go mod tidy -diff
+        (cd tools/gate && go mod tidy -diff)
+      - bash .github/ci/ci-checks.sh
+      - |
+        go tool -modfile=tools/task.mod task --parallel fmt vet lint build secrets verify api size
