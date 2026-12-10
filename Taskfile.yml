@@ -218,14 +218,6 @@ tasks:
       - |
         go tool -modfile=tools/task.mod task --parallel fmt vet lint build size
 
-  nightly-govulncheck:
-    desc: 'daily.yml''s govulncheck job, as birdtable/ci tools/callers moved it'
-    env:
-      GOPROXY: 'https://proxy.golang.org'
-    cmds:
-      - |
-        go tool -modfile=tools/govulncheck.mod govulncheck ./...
-
   ci-checks:
     desc: 'test.yml''s checks job, as birdtable/ci tools/callers moved it'
     env:
