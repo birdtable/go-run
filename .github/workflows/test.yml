@@ -20,7 +20,9 @@ jobs:
       lint-modules: '["."]'
       gragas: blocking
       build-targets: '["darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"]'
-      extra-checks: '[{"task":"ci-checks","timeout":30}]'
+      # api and size read history.
+      fetch-depth: 0
+      extra-checks: '[{"task":"ci-checks","timeout":10}]'
   verdict:
     if: always()
     needs: [ci]

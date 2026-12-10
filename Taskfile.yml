@@ -210,14 +210,6 @@ tasks:
         vars: { TIER: release, START: "{{.START}}", LOAD: "{{.LOAD}}" }
 
   # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
-  nightly-checks:
-    desc: 'daily.yml''s checks job, as birdtable/ci tools/callers moved it'
-    env:
-      GOPROXY: 'https://proxy.golang.org'
-    cmds:
-      - |
-        go tool -modfile=tools/task.mod task --parallel fmt vet lint build size
-
   ci-checks:
     desc: 'test.yml''s checks job, as birdtable/ci tools/callers moved it'
     env:
