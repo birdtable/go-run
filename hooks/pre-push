@@ -21,7 +21,7 @@ done
 cd "$(git rev-parse --show-toplevel)"
 env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR -u GIT_INDEX_FILE "$h" hook armed >&2 ||
   refuse "this clone is not armed with origin/main's hooks and pin" "Run: go tool -modfile=tools/task.mod task hooks"
-exec "$h" hook pre-push "$@" \
+exec "$h" hook pre-push --remote="$1" --url="$2" \
   --sources hooks/pre-push,hooks/pre-push-tier,tools/hatch.mod,tools/hatch.sum \
   --keep HATCH_ALLOW_HOOKS,GRAGAS_NAMES_FILE \
   --timeout 100s \
