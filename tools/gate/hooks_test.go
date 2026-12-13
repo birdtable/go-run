@@ -9,9 +9,8 @@ import (
 	"testing"
 )
 
-// hookFiles are the files of hooks/: the one hook git runs, which is hatch's own shim, and pre-push-tier, which
-// stays as main has it until the commit that deletes it.
-var hookFiles = []string{"pre-push", "pre-push-tier"}
+// hookFiles are the files of hooks/: the one hook git runs, which is hatch's own shim.
+var hookFiles = []string{"pre-push"}
 
 // shimSum is the sha256 of the shim of the hatch that tools/hatch.mod pins (v0.19.3), what `hatch hook shim`
 // prints: hooks/pre-push is those bytes and no others. The shim runs the pinned hatch itself, so what a push
