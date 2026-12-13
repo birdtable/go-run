@@ -25,8 +25,12 @@ on:
         options: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm, macos-15-intel]
         default: ubuntu-latest
 concurrency:
-  group: flake-hunt-${{ github.run_id }}
-  cancel-in-progress: false
+  group: >-
+    ${{ github.event_name != 'pull_request' && format('flake-hunt-{0}', github.run_id)
+    || startsWith(github.head_ref, 'drain-') && (github.event.pull_request.draft != true && github.event.action != 'synchronize' || contains(github.event.pull_request.labels.*.name, 'ci:full')) && format('flake-hunt-{0}', github.ref)
+    || !startsWith(github.head_ref, 'drain-') && contains(github.event.pull_request.labels.*.name, 'ci:full') && format('flake-hunt-ci-full-{0}', github.ref)
+    || format('flake-hunt-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'drain-') || contains(github.event.pull_request.labels.*.name, 'ci:full')) }}
 permissions:
   contents: read
 jobs:
