@@ -1,0 +1,43 @@
+# .github/workflows/flake-hunt.yml: the go-flake-hunt preset, by hand: a go test -run pattern run count times in
+# each of 5 jobs, on one system. What each job does and every setting: birdtable/ci docs/go-flake-hunt.md
+name: flake-hunt
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'The full commit sha to run at; empty is the head of the branch dispatched'
+        required: false
+        default: ''
+      test:
+        description: 'A go test -run pattern to run alone, count times in each of 5 jobs'
+        required: true
+      package:
+        description: 'The packages, as ./ paths separated by spaces; empty is every package'
+        required: false
+        default: ''
+      count:
+        description: 'How many times each job runs the pattern'
+        required: false
+        default: '20'
+      os:
+        description: 'Where the hunt runs'
+        type: choice
+        options: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm, windows-11-arm, macos-15-intel]
+        default: ubuntu-latest
+concurrency:
+  group: flake-hunt-${{ github.run_id }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  hunt:
+    uses: birdtable/ci/.github/workflows/go-flake-hunt.yml@65664bd4b22e7b209abd900cf3ddfd1c20b6430f # main
+    with:
+      test: ${{ inputs.test }}
+      count: ${{ inputs.count }}
+      shards: 5
+      packages: ${{ inputs.package }}
+      systems: ${{ format('["{0}"]', inputs.os) }}
+      modules: '[".", "tools/gate"]'
+      fetch-depth: 0
+      sha: ${{ inputs.sha }}
