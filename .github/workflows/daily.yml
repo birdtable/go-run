@@ -1,21 +1,26 @@
-# .github/workflows/daily.yml: the go-nightly preset, once a day on main and by hand at any sha.
-# What each job does and every setting: birdtable/ci docs/go-nightly.md
-# The tests on every runner and three times over in shuffled order, the fuzz targets, and govulncheck for each
-# system. A flake hunt is flake-hunt.yml.
+# .github/workflows/daily.yml: the go-nightly preset, written by birdtable/ci tools/callers from this file's
+# earlier jobs. What each job does and every setting: birdtable/ci docs/go-nightly.md
 name: daily
 on:
   schedule:
     - cron: '17 9 * * *'
   workflow_dispatch:
+# birdtable/ci's standard concurrency block, skein's: a newer run of a drain's ready pull request, or of
+# a pull request labelled ci:full, cancels the older one; no other run is ever cancelled, and each
+# group starts with this file's name. What it reads: birdtable/ci docs/own-ci.md
 concurrency:
-  group: daily-${{ github.event_name == 'schedule' && github.run_id || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+  group: >-
+    ${{ github.event_name != 'pull_request' && format('daily-{0}', github.run_id)
+    || startsWith(github.head_ref, 'drain-') && (github.event.pull_request.draft != true && github.event.action != 'synchronize' || contains(github.event.pull_request.labels.*.name, 'ci:full')) && format('daily-{0}', github.ref)
+    || !startsWith(github.head_ref, 'drain-') && contains(github.event.pull_request.labels.*.name, 'ci:full') && format('daily-ci-full-{0}', github.ref)
+    || format('daily-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'drain-') || contains(github.event.pull_request.labels.*.name, 'ci:full')) }}
 permissions:
   contents: read
   actions: read
 jobs:
   nightly:
-    uses: birdtable/ci/.github/workflows/go-nightly.yml@65664bd4b22e7b209abd900cf3ddfd1c20b6430f # main
+    uses: birdtable/ci/.github/workflows/go-nightly.yml@df84abe081e3b1c606d3ba2d48bbdd831d1e598a # main
     with:
       modules: '[".", "tools/gate"]'
       fetch-depth: 0
@@ -27,7 +32,7 @@ jobs:
     needs: nightly
     runs-on: ubuntu-latest
     steps:
-      - uses: birdtable/ci/actions/verdict@65664bd4b22e7b209abd900cf3ddfd1c20b6430f # main
+      - uses: birdtable/ci/actions/verdict@df84abe081e3b1c606d3ba2d48bbdd831d1e598a # main
         with:
           needs: ${{ toJSON(needs) }}
           proof: true
@@ -40,10 +45,9 @@ jobs:
       actions: write
     steps:
       # The report writes, so it runs at a full commit, passed again as ref.
-      - uses: birdtable/ci/actions/nightly-report@65664bd4b22e7b209abd900cf3ddfd1c20b6430f # main
+      - uses: birdtable/ci/actions/nightly-report@df84abe081e3b1c606d3ba2d48bbdd831d1e598a # main
         with:
-          ref: 65664bd4b22e7b209abd900cf3ddfd1c20b6430f
+          ref: df84abe081e3b1c606d3ba2d48bbdd831d1e598a
           result: ${{ needs.nightly.result }}
           moved: ${{ needs.nightly.outputs.moved }}
-          unused-skips: ${{ needs.nightly.outputs.unused-skips }}
           vuln: ${{ needs.nightly.outputs.vuln }}

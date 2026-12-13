@@ -1,23 +1,29 @@
-# The release tier, by hand, at a sha: birdtable/ci's go-release-proof takes test.yml's whole-tree
-# run at its tree as the proof, vets and builds every target, diffs the API against the last tag,
-# and runs extra-checks. It publishes nothing and holds no secret.
+# .github/workflows/release-tier.yml: the go-release-proof preset, written by birdtable/ci tools/callers from this file's
+# earlier jobs. What each job does and every setting: birdtable/ci docs/go-release-proof.md
 name: release-tier
 on:
   workflow_dispatch:
     inputs:
       sha:
-        description: the commit to run the release tier at, as its full 40-character sha
+        description: 'the commit to run the release tier at, as its full 40-character sha'
         required: true
         type: string
+# birdtable/ci's standard concurrency block, skein's: a newer run of a drain's ready pull request, or of
+# a pull request labelled ci:full, cancels the older one; no other run is ever cancelled, and each
+# group starts with this file's name. What it reads: birdtable/ci docs/own-ci.md
 concurrency:
-  group: release-tier-${{ inputs.sha }}
-  cancel-in-progress: true
+  group: >-
+    ${{ github.event_name != 'pull_request' && format('release-tier-{0}', github.run_id)
+    || startsWith(github.head_ref, 'drain-') && (github.event.pull_request.draft != true && github.event.action != 'synchronize' || contains(github.event.pull_request.labels.*.name, 'ci:full')) && format('release-tier-{0}', github.ref)
+    || !startsWith(github.head_ref, 'drain-') && contains(github.event.pull_request.labels.*.name, 'ci:full') && format('release-tier-ci-full-{0}', github.ref)
+    || format('release-tier-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'drain-') || contains(github.event.pull_request.labels.*.name, 'ci:full')) }}
 permissions:
   contents: read
   actions: read
 jobs:
   proof:
-    uses: birdtable/ci/.github/workflows/go-release-proof.yml@65664bd4b22e7b209abd900cf3ddfd1c20b6430f # main
+    uses: birdtable/ci/.github/workflows/go-release-proof.yml@df84abe081e3b1c606d3ba2d48bbdd831d1e598a # main
     with:
       tag-sha: ${{ inputs.sha }}
       workflow-paths: '[".github/workflows/test.yml"]'
