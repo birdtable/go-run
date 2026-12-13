@@ -26,7 +26,10 @@ on:
         default: ubuntu-latest
 concurrency:
   group: >-
-    ${{ github.event_name != 'pull_request' && format('flake-hunt-{0}', github.run_id)
+    ${{ github.event_name != 'pull_request' && github.ref_type == 'tag' && format('flake-hunt-release-{0}', github.ref_name)
+    || github.event_name != 'pull_request' && format('flake-hunt-{0}', github.run_id)
+    || github.event.action == 'labeled' && !contains(fromJSON('["ci:full","ci:os","ci:race-all"]'), github.event.label.name) && format('flake-hunt-label-{0}', github.run_id)
+    || github.event.action == 'edited' && !github.event.changes.title && !github.event.changes.body && format('flake-hunt-unread-{0}', github.run_id)
     || startsWith(github.head_ref, 'drain-') && (github.event.pull_request.draft != true && github.event.action != 'synchronize' || contains(github.event.pull_request.labels.*.name, 'ci:full')) && format('flake-hunt-{0}', github.ref)
     || !startsWith(github.head_ref, 'drain-') && contains(github.event.pull_request.labels.*.name, 'ci:full') && format('flake-hunt-ci-full-{0}', github.ref)
     || format('flake-hunt-{0}', github.run_id) }}
@@ -35,7 +38,7 @@ permissions:
   contents: read
 jobs:
   hunt:
-    uses: birdtable/ci/.github/workflows/go-flake-hunt.yml@e4c23e22d7999b6abb0f7abe73446f3263454941 # main
+    uses: birdtable/ci/.github/workflows/go-flake-hunt.yml@a46dbc584e4c02468156a8cc0f14cd79fb9aaa85 # main
     with:
       test: ${{ inputs.test }}
       count: ${{ inputs.count }}
