@@ -1,0 +1,3 @@
+kind: Changed
+body: tools/hatch.mod pins hatch v0.19.3, and hooks/pre-push is hatch's shim, byte for byte, so a push runs the hatch the pin names.
+time: 2026-12-13T20:25:00Z
