@@ -34,5 +34,6 @@ jobs:
       modules: '[".", "tools/gate"]'
       build-targets: '["darwin/amd64", "darwin/arm64", "linux/amd64", "linux/arm64", "windows/amd64", "windows/arm64"]'
       api: 'true'
-      extra-checks: '[{"task":"changelog"}, {"task":"licenses"}]'
+      extra-checks: '[{"task":"changelog"}, {"task":"licenses"}, {"task":"api","timeout":15}]'
+      extra-checks-history: 'true'
       proof-sources: 'batch,push,nightly,merge_group,label'
