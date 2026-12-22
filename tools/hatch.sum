@@ -12,8 +12,8 @@ github.com/birdtable/go-testkit v0.3.1 h1:ochpuiBPj29SIwpVeYqNWOfkxef0nlWREzKcgM
 github.com/birdtable/go-testkit v0.3.1/go.mod h1:4NZgsg8gJU/2MwyYv8MyJO9sh2j+rjGyPmcYfVS0Lz8=
 github.com/birdtable/hatch v0.19.3 h1:5BVdq7ZfIWjVB/ri7oYv5WAAgEQOdzQwTEv78AsrPAA=
 github.com/birdtable/hatch v0.19.3/go.mod h1:7gIecTs/aJG8zfzWTJynac+4W23e03OJO9ojCOZIZA0=
-github.com/birdtable/hatch v0.24.0 h1:WtnpV4D8Obp9n0QnGjDt2mGzSrA+D16xZ6n3HcH6Lkg=
-github.com/birdtable/hatch v0.24.0/go.mod h1:92xWfypRK5NQTqRfeGdizHj3NYTySIdJVDIdwVDAx4E=
+github.com/birdtable/hatch v0.24.1 h1:ZfyGKIvuqLUquEhYWStiiR17Nw2LGILnJx6IS5MegJU=
+github.com/birdtable/hatch v0.24.1/go.mod h1:92xWfypRK5NQTqRfeGdizHj3NYTySIdJVDIdwVDAx4E=
 github.com/bitfield/gotestdox v0.2.2 h1:x6RcPAbBbErKLnapz1QeAlf3ospg8efBsedU93CDsnE=
 github.com/bitfield/gotestdox v0.2.2/go.mod h1:D+gwtS0urjBrzguAkTM2wodsTQYFHdpx8eqRJ3N+9pY=
 github.com/dlclark/regexp2 v1.12.0 h1:0j4c5qQmnC6XOWNjP3PIXURXN2gWx76rd3KvgdPkCz8=

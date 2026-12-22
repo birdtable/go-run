@@ -12,7 +12,7 @@ import (
 // hookFiles are the files of hooks/: the one hook git runs, which is hatch's own shim.
 var hookFiles = []string{"pre-push"}
 
-// shimSum is the sha256 of the shim of the hatch that tools/hatch.mod pins (v0.24.0), what `hatch hook shim`
+// shimSum is the sha256 of the shim of the hatch that tools/hatch.mod pins (v0.24.1), what `hatch hook shim`
 // prints: hooks/pre-push is those bytes and no others. The shim runs the pinned hatch itself, so what a push
 // checks changes by moving the pin; moving it to a hatch whose shim differs moves this sum and hooks/pre-push in
 // the same commit.
