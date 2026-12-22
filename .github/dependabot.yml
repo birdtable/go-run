@@ -1,4 +1,4 @@
-# The repository allows actions by full commit sha alone, so Dependabot is what moves the pins.
+# Outside actions are pinned by full commit sha, so Dependabot is what moves the pins.
 version: 2
 updates:
   - package-ecosystem: github-actions
