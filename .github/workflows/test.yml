@@ -41,8 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # A commit of birdtable/ci's main: this repository requires a full sha for an action.
-      - uses: birdtable/ci/actions/verdict@8d904117d48a494267015dec96ef792ecc9946b6 # main
+      - uses: birdtable/ci/actions/verdict@main
         with:
           needs: ${{ toJSON(needs) }}
           proof: true
