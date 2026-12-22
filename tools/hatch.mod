@@ -14,8 +14,8 @@ require (
 
 require (
 	github.com/birdtable/go-gitrun v0.3.9 // indirect
-	github.com/birdtable/go-proc v0.26.1 // indirect
-	github.com/birdtable/hatch v0.19.3 // indirect
+	github.com/birdtable/go-proc v0.33.0 // indirect
+	github.com/birdtable/hatch v0.24.1 // indirect
 	github.com/bitfield/gotestdox v0.2.2 // indirect
 	github.com/dlclark/regexp2 v1.12.0 // indirect
 	github.com/ebitengine/purego v0.11.2 // indirect

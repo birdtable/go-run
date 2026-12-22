@@ -4,12 +4,16 @@ github.com/birdtable/go-gitrun v0.3.9 h1:lsgEhKvA+kQ6FOS855e2XuOVVhwELC2LNFZqp4h
 github.com/birdtable/go-gitrun v0.3.9/go.mod h1:InNG9Y2FLGe+nlCMIMJAo1AdaMT4DTDVxI9dL0XARSU=
 github.com/birdtable/go-proc v0.26.1 h1:Xh2S8dzpMkuWrWiIOKjRH5upeWfVdZsWH2QJYTT0z2c=
 github.com/birdtable/go-proc v0.26.1/go.mod h1:KmersJyA2TGw5I1zJLi97iBZGgnBT81IzsnTlj975uQ=
+github.com/birdtable/go-proc v0.33.0 h1:cU0Jj8A56sDFfyleuE+XSIZeuKuUU/LMSUAbA0IAPYU=
+github.com/birdtable/go-proc v0.33.0/go.mod h1:KmersJyA2TGw5I1zJLi97iBZGgnBT81IzsnTlj975uQ=
 github.com/birdtable/go-run v0.10.0 h1:OWm+D/zmFYir25Ecl1q+FeiauHsxJAIYnJafsFisQ2Q=
 github.com/birdtable/go-run v0.10.0/go.mod h1:aCxGFgYf1J/XNFCSEo40AWWUjLsne6VPt2be/g0drJw=
 github.com/birdtable/go-testkit v0.3.1 h1:ochpuiBPj29SIwpVeYqNWOfkxef0nlWREzKcgM3N6DU=
 github.com/birdtable/go-testkit v0.3.1/go.mod h1:4NZgsg8gJU/2MwyYv8MyJO9sh2j+rjGyPmcYfVS0Lz8=
 github.com/birdtable/hatch v0.19.3 h1:5BVdq7ZfIWjVB/ri7oYv5WAAgEQOdzQwTEv78AsrPAA=
 github.com/birdtable/hatch v0.19.3/go.mod h1:7gIecTs/aJG8zfzWTJynac+4W23e03OJO9ojCOZIZA0=
+github.com/birdtable/hatch v0.24.1 h1:ZfyGKIvuqLUquEhYWStiiR17Nw2LGILnJx6IS5MegJU=
+github.com/birdtable/hatch v0.24.1/go.mod h1:92xWfypRK5NQTqRfeGdizHj3NYTySIdJVDIdwVDAx4E=
 github.com/bitfield/gotestdox v0.2.2 h1:x6RcPAbBbErKLnapz1QeAlf3ospg8efBsedU93CDsnE=
 github.com/bitfield/gotestdox v0.2.2/go.mod h1:D+gwtS0urjBrzguAkTM2wodsTQYFHdpx8eqRJ3N+9pY=
 github.com/dlclark/regexp2 v1.12.0 h1:0j4c5qQmnC6XOWNjP3PIXURXN2gWx76rd3KvgdPkCz8=

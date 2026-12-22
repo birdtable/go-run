@@ -1,0 +1,3 @@
+kind: Security
+body: tools/hatch.mod pins hatch v0.24.1, and hooks/pre-push is its shim, byte for byte. A push reads every commit of the pushed range and the text of commit and tag messages, and a branch cannot pick its own pin.
+time: 2026-12-22T11:15:00Z
