@@ -30,7 +30,7 @@ jobs:
       count: '3'
       fuzztime: 1m
       vuln-goos: '["linux", "darwin", "windows"]'
-  verdict:
+  nightly-verdict:
     if: always()
     needs: nightly
     runs-on: ubuntu-latest
