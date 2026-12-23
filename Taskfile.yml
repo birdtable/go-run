@@ -198,13 +198,15 @@ tasks:
     internal: true
     deps: [fmt, vet, lint, secrets-staged, taskfile, build, test, secrets, vuln, api]
 
-  # The two checks hatch's shim (hooks/pre-push) runs on a push, in its order, so cmds: and not deps:.
+  # The two checks hatch's shim (hooks/pre-push) runs on a push, in its order, so cmds: and not deps:. gofmt -l names
+  # each file gofmt would change, and one is red. The list is assigned first, so gofmt's own exit 2, on a file it
+  # cannot parse, is red too: test -z of the list alone would pass it.
   pre-push:
     desc: the leak check and then gofmt, as a push runs them; no test
     cmds:
       - cmd: '{{.TOOL}}/hatch.mod hatch leak --names-list-env GRAGAS_NAMES_FILE'
         timeout: 10m
-      - cmd: '{{.TOOL}}/hatch.mod hatch fmt'
+      - cmd: l=$(gofmt -l .) && { [ -z "$l" ] || { echo "gofmt would change:"; echo "$l"; exit 1; }; }
         timeout: 1m
 
   release:
