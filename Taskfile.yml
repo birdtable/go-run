@@ -3,8 +3,8 @@ version: "3"
 # The tools are pinned in tools/<tool>.mod and built by go tool on first use;
 # nothing is installed on the machine. A tier is a task whose members run together
 # (deps:), each member with a timeout: on its cmds line. A member waits only for one it
-# needs; none of these needs another, so none waits. A tier's elapsed time is held to its
-# budget in budgets.yaml.
+# needs: in check, release and ci-checks every member waits for verify, and no other member
+# waits. A tier's elapsed time is held to its budget in budgets.yaml.
 
 env:
   GOWORK: "off"
@@ -187,7 +187,16 @@ tasks:
   # No hook runs check, and it has no time budget: a CPU row failed runs on a loaded host.
   check:
     desc: every check a change has to pass, run by hand; CI runs its members
-    deps: [fmt, vet, lint, secrets-staged, taskfile, build, test, secrets, vuln, verify, api]
+    # verify first and alone, here, in release and in ci-checks: go mod verify reads the module zips that the
+    # other members' go commands download into the module cache, and Windows refuses to open a file another
+    # process holds.
+    deps: [verify]
+    cmds:
+      - task: check-members
+
+  check-members:
+    internal: true
+    deps: [fmt, vet, lint, secrets-staged, taskfile, build, test, secrets, vuln, api]
 
   # The two checks hatch's shim (hooks/pre-push) runs on a push, in its order, so cmds: and not deps:.
   pre-push:
@@ -203,10 +212,15 @@ tasks:
     vars:
       START: { sh: '{{.GATE}} now' }
       LOAD: { sh: '{{.GATE}} load' }
-    deps: [fmt, vet, lint, secrets-staged, taskfile, build, test, secrets, vuln, verify, api, licenses, changelog, size]
+    deps: [verify]
     cmds:
+      - task: release-members
       - task: budget
         vars: { TIER: release, START: "{{.START}}", LOAD: "{{.LOAD}}" }
+
+  release-members:
+    internal: true
+    deps: [fmt, vet, lint, secrets-staged, taskfile, build, test, secrets, vuln, api, licenses, changelog, size]
 
   # The jobs birdtable/ci tools/callers moved out of the workflows, each run by go-lib's extra-checks.
   ci-checks:
@@ -219,4 +233,5 @@ tasks:
         (cd tools/gate && go mod tidy -diff)
       - bash .github/ci/ci-checks.sh
       - |
-        go tool -modfile=tools/task.mod task --parallel fmt vet lint build secrets verify api size
+        go tool -modfile=tools/task.mod task verify
+        go tool -modfile=tools/task.mod task --parallel fmt vet lint build secrets api size
